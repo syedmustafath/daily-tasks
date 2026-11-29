@@ -46,10 +46,16 @@ h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .pg{display:flex;flex-direction:column;gap:4px}
 .pg+.pg{margin-left:8px}
 .pcs{display:flex;gap:8px}
-.pplay{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600;padding:8px 14px;border-radius:999px;font-variant-numeric:tabular-nums;min-width:110px}
-.pplay:hover:not(:disabled){background:var(--acch);border-color:var(--acch)}
-.ppause{padding:8px 12px;border-radius:999px;font-weight:600}
-.ppause[hidden]{display:none}
+.pplay,.ppause{width:36px;height:36px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;border:0;flex:none}
+.pplay{background:var(--acc)}
+.pplay:hover:not(:disabled){background:var(--acch)}
+.pplay.run{background:#d93f3f}
+.pplay.run:hover:not(:disabled){background:#bf3030}
+.ppause{background:#e09b1a}
+.ppause:hover:not(:disabled){background:#c88611}
+.ppause[hidden],.ptime[hidden]{display:none}
+.ptime{font-weight:600;font-variant-numeric:tabular-nums;color:var(--acc)}
+.pplay svg,.ppause svg{width:16px;height:16px;fill:currentColor}
 .pplay.run{background:var(--card);color:var(--acc)}
 .pplay.run:hover:not(:disabled){background:var(--accbg)}
 .pc{width:34px;height:34px;border-radius:50%;border:2px solid var(--line2);background:var(--card);padding:0;display:flex;align-items:center;justify-content:center;color:var(--onacc);font-size:16px;line-height:1}
@@ -228,7 +234,7 @@ body.statsview .pomo,body.statsview .tabs,body.statsview .cols,body.statsview .d
     </div>
   </header>
   <div class="bar"><i id="bar"></i></div>
-  <div class="pomo"><h2>Pomodoros</h2><button class="pplay" id="pplay">▶ Start</button><button id="ppause" class="ppause" hidden>⏸ Pause</button><div id="pomo"></div><span class="pcount" id="pcount"></span></div>
+  <div class="pomo"><h2>Pomodoros</h2><button class="pplay" id="pplay"></button><button id="ppause" class="ppause" hidden></button><span class="ptime" id="ptime" hidden></span><div id="pomo"></div><span class="pcount" id="pcount"></span></div>
   <div id="stats"></div>
   <nav class="tabs" role="tablist"><button role="tab" data-tab="tasks" id="tabT"></button><button role="tab" data-tab="cal" id="tabC"></button></nav>
   <div class="cols" id="cols" data-tab="tasks">
@@ -460,18 +466,20 @@ function beep(){
     });
   }catch(e){}
 }
+const IC={play:'<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>',pause:'<svg viewBox="0 0 16 16"><path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/></svg>',stop:'<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5"/></svg>'};
 function renderTimer(){
-  const b=$("pplay"), pb=$("ppause"); if(!b)return;
+  const b=$("pplay"), pb=$("ppause"), tm=$("ptime"); if(!b)return;
   if(state.ptimer){
     const paused=!!state.ptimer.paused;
     const left=paused?state.ptimer.left:Math.max(0,state.ptimer.end-Date.now()), s=Math.ceil(left/1000);
     const txt=pad(Math.floor(s/60))+":"+pad(s%60);
-    b.className="pplay run"; b.textContent=(paused?"⏸ ":"■ ")+txt; b.title="Stop timer";
+    b.className="pplay run"; b.innerHTML=IC.stop; b.title="Stop timer"; b.setAttribute("aria-label","Stop timer");
     document.title=(paused?"⏸ ":"⏱ ")+txt+" · Velocity";
-    pb.hidden=false; pb.textContent=paused?"▶ Resume":"⏸ Pause";
+    pb.hidden=false; pb.innerHTML=paused?IC.play:IC.pause; pb.title=paused?"Resume":"Pause"; pb.setAttribute("aria-label",pb.title);
+    tm.hidden=false; tm.textContent=txt;
   }else{
-    pb.hidden=true;
-    b.className="pplay"; b.textContent="▶ Start"; b.title="Start a 25-minute pomodoro";
+    pb.hidden=true; tm.hidden=true;
+    b.className="pplay"; b.innerHTML=IC.play; b.title="Start a 25-minute pomodoro"; b.setAttribute("aria-label","Start pomodoro");
     document.title="Velocity";
   }
 }
@@ -495,7 +503,7 @@ $("pplay").onclick=()=>{
 $("ppause").onclick=()=>{
   const t=state.ptimer; if(!t)return;
   if(t.paused){state.ptimer={end:Date.now()+t.left};msg("Pomodoro resumed.")}
-  else{state.ptimer={paused:true,left:Math.max(0,t.end-Date.now())};msg("Pomodoro paused. Tap Resume to continue.")}
+  else{state.ptimer={paused:true,left:Math.max(0,t.end-Date.now())};msg("Pomodoro paused. Tap play to resume.")}
   save(); renderTimer();
 };
 function renderDate(){
