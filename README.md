@@ -3,8 +3,20 @@
 A single-file daily planner (`index.html`): pick 15 tasks, schedule them, run pomodoros, track stats.
 Installable as a PWA. Optional Supabase sync and Google Calendar push.
 
-## Supabase sync
-Run `supabase/schema.sql` in the Supabase SQL editor, then set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `config.js`.
+## Team sign-in and sync (Supabase)
+Each person signs in with email and password and gets their own private planner, synced across their devices.
+New accounts are **pending** until an admin approves them. Without `SUPABASE_URL` / `SUPABASE_ANON_KEY` in `config.js`,
+the app runs local-only with no sign-in.
+
+One-time setup:
+1. Open `supabase/schema.sql` and change `admin@example.com` (marked `<<< EDIT ME`) to your admin email.
+2. Run the whole file in the Supabase SQL editor.
+3. In Supabase, **Authentication → Providers → Email**, keep **Confirm email** on. The admin role is only granted once that email is confirmed.
+4. Open the app, choose **Create an account** with the admin email and confirm it from your inbox, then sign in. You are the admin, and your existing single-user data is copied into your account.
+5. Teammates create their own accounts. You get a **👥 Team** button showing the pending count; open it to **Approve**, **Make admin**, **Remove admin** or **Revoke** people.
+
+If the admin signed up before you ran the SQL, promote them by hand with the `update public.profiles ...` line at the bottom of `schema.sql`.
+Access is enforced by row-level security in the database, not just the UI. Passwords are handled by Supabase Auth and never stored by this app.
 
 ## Google Calendar push
 The **📅 Push to Google Calendar** button (under the schedule) creates events for the day you're viewing:

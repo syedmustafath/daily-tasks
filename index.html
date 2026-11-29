@@ -79,8 +79,8 @@ h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
   .cols[data-tab=cal] section{display:none}
 }
 form{display:flex;gap:8px;margin-bottom:14px}
-input[type=text],select{padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
-input[type=text]:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+input[type=text],input[type=email],input[type=password],select{padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
 form input[type=text]{flex:1;min-width:0;padding:12px 14px;box-shadow:var(--shadow)}
 input:disabled{opacity:.5}
 button{font:inherit;font-weight:500;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;transition:background .15s,border-color .15s}
@@ -221,14 +221,31 @@ body.statsview .pomo,body.statsview .tabs,body.statsview .cols,body.statsview .d
 .prow .pt i{display:block;height:100%;background:var(--acc);border-radius:5px}
 .prow .pv{width:84px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
 .snote{margin-top:14px;font-size:12.5px;color:var(--mute)}
+body.locked .wrap{display:none}
+#auth{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);z-index:200;overflow:auto}
+#auth[hidden]{display:none}
+.acard{width:100%;max-width:340px;text-align:center}
+.acard h3{margin:14px 0 4px;font-size:20px}
+.acard p{margin:6px 0;color:var(--mute);font-size:14px}
+.acard form{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.acard input{width:100%}
+.acard .msg{text-align:center}
+.alink{border:0;background:none;color:var(--acc);padding:8px;font-weight:500}
+.alink:hover:not(:disabled){background:none;text-decoration:underline}
+.trow{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.trow:first-of-type{border-top:0}
+.trow .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow button{padding:5px 10px;font-size:13px;border-radius:9px}
+.badge{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--soft);color:var(--mute)}
+.badge.a{background:var(--accbg);color:var(--acc)}.badge.p{background:var(--evbg);color:var(--ev)}
 </style>
 </head>
-<body>
+<body class="locked">
 <div class="wrap">
   <header>
     <div><h1><img class="logo" src="icons/icon-192.png" srcset="icons/icon-192.png 1x, icons/icon-512.png 3x" alt="Velocity" width="52" height="52"></h1><div class="datenav" id="date"></div></div>
     <div class="hr">
-      <div style="display:flex;align-items:center;gap:12px"><button class="sbtn" id="statsbtn">📊 Stats</button>
+      <div style="display:flex;align-items:center;gap:12px"><button class="sbtn" id="teambtn" hidden>👥 Team</button><button class="sbtn" id="outbtn" hidden>Sign out</button><button class="sbtn" id="statsbtn">📊 Stats</button>
       <div class="themes" role="group" aria-label="Theme"><button data-t="light" title="Light" aria-label="Light theme"></button><button data-t="dark" title="Dark" aria-label="Dark theme"></button><button data-t="mono" title="Mono" aria-label="Mono theme"></button></div></div>
       <div class="count"><span id="n">0</span><small> / 15</small></div>
     </div>
@@ -265,10 +282,11 @@ body.statsview .pomo,body.statsview .tabs,body.statsview .cols,body.statsview .d
   </div>
 </div>
 <div id="pt"></div>
+<div id="auth" hidden></div>
 <div id="modal"><div class="dlg" id="dlg"></div></div>
 <script src="config.js"></script>
 <script>
-const MAX=15, KEY="today15.v4", PPM=2, TOTAL=420, DEF=15; // minutes after 11:00; 2px per minute
+let KEY="today15.v4"; const MAX=15, PPM=2, TOTAL=420, DEF=15; // minutes after 11:00; 2px per minute
 const POMOS=8;
 const $=id=>document.getElementById(id);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -308,32 +326,142 @@ function placeByPriority(arr,k){
 function fmt(min){const m=660+min;return pad(Math.floor(m/60))+":"+pad(m%60)}
 function rng(a){return fmt(a.start)+"–"+fmt(a.start+a.dur)}
 
-/* ---------- Supabase sync (optional; localStorage stays as the offline copy) ---------- */
-const SB_URL=(window.SUPABASE_URL||"").replace(/\/$/,""), SB_KEY=window.SUPABASE_ANON_KEY||"", ROW="main";
+/* ---------- Supabase sync + team sign-in (optional; localStorage stays as the offline copy) ---------- */
+const SB_URL=(window.SUPABASE_URL||"").replace(/\/$/,""), SB_KEY=window.SUPABASE_ANON_KEY||"";
 const SB_ON=!!(SB_URL&&SB_KEY);
-const sbHead=()=>({apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"});
+let sess=null; // {access_token,refresh_token,expires_at,user:{id,email},profile:{role,approved}}
+const AUTH_KEY="velocity.auth";
+const authSave=()=>{try{sess?localStorage.setItem(AUTH_KEY,JSON.stringify(sess)):localStorage.removeItem(AUTH_KEY)}catch(e){}};
+async function authCall(path,body,token){
+  const r=await fetch(SB_URL+"/auth/v1/"+path,{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body||{})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error_description||j.msg||j.message||("Error "+r.status));e.status=r.status;throw e}
+  return j;
+}
+function setSess(j,profile){
+  sess={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Date.now()+(j.expires_in||3600)*1000,user:{id:j.user.id,email:j.user.email},profile:profile||null};
+  authSave();
+}
+let refreshing=null;
+function refreshOnce(){
+  return refreshing||(refreshing=(async()=>{
+    try{const j=await authCall("token?grant_type=refresh_token",{refresh_token:sess.refresh_token}); setSess(j,sess.profile)}
+    catch(e){if(e.status>=400&&e.status<500){sess=null;authSave();showAuth("in","Your session expired. Please sign in again.")} throw e}
+  })().finally(()=>{refreshing=null}));
+}
+// All data calls go through here: adds the user's token, refreshes it when needed.
+async function sbFetch(path,opts={}){
+  if(sess&&sess.expires_at-Date.now()<60000)await refreshOnce();
+  const go=()=>fetch(SB_URL+path,{...opts,headers:{apikey:SB_KEY,Authorization:"Bearer "+(sess?sess.access_token:SB_KEY),"Content-Type":"application/json",...(opts.headers||{})}});
+  let r=await go();
+  if(r.status===401&&sess){await refreshOnce();r=await go()}
+  return r;
+}
 let sbTimer=null, sbReady=!SB_ON;
 function sbPush(){
-  if(!SB_ON||!sbReady)return;
+  if(!SB_ON||!sbReady||!sess)return;
   clearTimeout(sbTimer);
   sbTimer=setTimeout(()=>{
-    fetch(SB_URL+"/rest/v1/today15?on_conflict=id",{method:"POST",headers:{...sbHead(),Prefer:"resolution=merge-duplicates,return=minimal"},
-      body:JSON.stringify({id:ROW,data:serialize(),updated_at:new Date().toISOString()})})
+    sbFetch("/rest/v1/planner?on_conflict=user_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+      body:JSON.stringify({user_id:sess.user.id,data:serialize(),updated_at:new Date().toISOString()})})
       .then(r=>{if(!r.ok)throw new Error(r.status)}).catch(()=>{$("sync").textContent="⚠ sync failed"});
     $("sync").textContent="☁ synced";
   },600);
 }
 async function sbLoad(){
-  if(!SB_ON)return;
+  if(!SB_ON||!sess)return;
   try{
     $("sync").textContent="☁ loading…";
-    const r=await fetch(SB_URL+"/rest/v1/today15?id=eq."+ROW+"&select=data",{headers:sbHead()});
+    const r=await sbFetch("/rest/v1/planner?user_id=eq."+sess.user.id+"&select=data");
     if(!r.ok)throw new Error(r.status);
     const rows=await r.json();
     if(rows.length&&rows[0].data){load(JSON.stringify(rows[0].data));try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}render()}
     sbReady=true; $("sync").textContent="☁ synced";
     if(!rows.length)sbPush(); // first run: upload what's in localStorage
   }catch(e){$("sync").textContent="⚠ offline (local only)"}
+}
+/* ---- sign-in screens ---- */
+function showAuth(mode,note){
+  document.body.classList.add("locked");
+  const box=$("auth"); box.hidden=false;
+  const up=mode==="up";
+  box.innerHTML=`<div class="acard"><img class="logo" style="margin:0 auto" src="icons/icon-192.png" alt="Velocity" width="52" height="52">
+    <h3>${up?"Create account":"Sign in"}</h3><p>${up?"An admin has to approve your account before you can use Velocity.":"Velocity for your team"}</p>
+    <form id="aform"><input type="email" id="aem" placeholder="Email" autocomplete="email" required>
+    <input type="password" id="apw" placeholder="Password${up?" (min. 6 characters)":""}" autocomplete="${up?"new-password":"current-password"}" minlength="6" required>
+    <button class="primary" id="asub">${up?"Create account":"Sign in"}</button></form>
+    <div class="msg" id="amsg"></div>
+    <button class="alink" id="aswap">${up?"Have an account? Sign in":"New here? Create an account"}</button></div>`;
+  $("amsg").textContent=note||"";
+  $("aswap").onclick=()=>showAuth(up?"in":"up");
+  $("aform").onsubmit=async ev=>{
+    ev.preventDefault(); const em=$("aem").value.trim(), pw=$("apw").value, m=$("amsg"); $("asub").disabled=true; m.textContent="…";
+    try{
+      if(up){
+        const j=await authCall("signup",{email:em,password:pw});
+        if(j.access_token){setSess(j);location.reload();return}
+        showAuth("in","Account created. Check your email to confirm it, then sign in.");return;
+      }
+      const j=await authCall("token?grant_type=password",{email:em,password:pw});
+      setSess(j); location.reload();
+    }catch(e){m.textContent=e.message==="Failed to fetch"?"Can't reach the server. Check your connection.":e.message; $("asub").disabled=false}
+  };
+}
+function showPending(note){
+  document.body.classList.add("locked");
+  const box=$("auth"); box.hidden=false;
+  box.innerHTML=`<div class="acard"><img class="logo" style="margin:0 auto" src="icons/icon-192.png" alt="Velocity" width="52" height="52">
+    <h3>Waiting for approval</h3><p>You're signed in as <b>${esc(sess.user.email)}</b>.<br>An admin needs to grant you access.</p>
+    <div class="msg" id="amsg">${esc(note||"")}</div>
+    <form id="aform"><button class="primary" id="achk">Check again</button></form>
+    <button class="alink" id="aout">Sign out</button></div>`;
+  $("aform").onsubmit=async ev=>{
+    ev.preventDefault();
+    try{await loadProfile(); if(sess.profile.approved){location.reload();return} $("amsg").textContent="Not approved yet."}
+    catch(e){$("amsg").textContent="Couldn't check. Try again."}
+  };
+  $("aout").onclick=signOut;
+}
+async function loadProfile(){
+  const r=await sbFetch("/rest/v1/profiles?id=eq."+sess.user.id+"&select=role,approved");
+  if(!r.ok)throw new Error(r.status);
+  const rows=await r.json();
+  sess.profile=rows[0]||{role:"member",approved:false}; authSave();
+}
+async function signOut(){
+  try{if(sess)await authCall("logout",{},sess.access_token)}catch(e){}
+  sess=null; authSave(); location.reload();
+}
+/* ---- admin: Team screen ---- */
+async function openTeam(){
+  const dlg=$("dlg"); dlg.style.maxWidth="520px";
+  dlg.innerHTML='<h3>Team</h3><div class="msg">Loading…</div><div class="row"><button id="tclose">Close</button></div>';
+  $("modal").classList.add("open"); $("tclose").onclick=()=>{closeEditor();pendingCount()};
+  try{
+    const r=await sbFetch("/rest/v1/profiles?select=id,email,role,approved,created_at&order=created_at.asc");
+    if(!r.ok)throw new Error(r.status);
+    const rows=(await r.json()).sort((a,b)=>(a.approved-b.approved)||0);
+    const act=(id,b)=>sbFetch("/rest/v1/profiles?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(b)}).then(x=>{if(!x.ok)throw new Error(x.status);openTeam()}).catch(()=>{dlg.querySelector(".msg").textContent="Couldn't save that change."});
+    dlg.innerHTML='<h3>Team</h3><div id="tl"></div><div class="msg"></div><div class="row"><button id="tclose">Close</button></div>';
+    $("tclose").onclick=()=>{closeEditor();pendingCount()};
+    rows.forEach(u=>{
+      const me=u.id===sess.user.id, d=document.createElement("div"); d.className="trow";
+      d.innerHTML=`<span class="who" title="${esc(u.email)}">${esc(u.email)}${me?" (you)":""}</span><span class="badge ${!u.approved?"p":u.role==="admin"?"a":""}">${!u.approved?"Pending":u.role==="admin"?"Admin":"Member"}</span>`;
+      const btn=(t,cls,fn)=>{const b=document.createElement("button");b.textContent=t;if(cls)b.className=cls;b.onclick=fn;d.append(b)};
+      if(!u.approved)btn("Approve","primary",()=>act(u.id,{approved:true}));
+      else if(!me){
+        btn(u.role==="admin"?"Remove admin":"Make admin","",()=>act(u.id,{role:u.role==="admin"?"member":"admin"}));
+        btn("Revoke","warn",()=>{if(confirm("Revoke access for "+u.email+"?"))act(u.id,{approved:false,role:"member"})});
+      }
+      $("tl").append(d);
+    });
+  }catch(e){dlg.querySelector(".msg").textContent="Couldn't load the team list."}
+}
+async function pendingCount(){
+  try{
+    const r=await sbFetch("/rest/v1/profiles?approved=eq.false&select=id"); if(!r.ok)return;
+    const n=(await r.json()).length; $("teambtn").textContent=n?"👥 Team ("+n+")":"👥 Team";
+  }catch(e){}
 }
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}
@@ -787,7 +915,7 @@ function startDrag(e,k,kind,srcEl){
 }
 
 /* ---------- editor dialog ---------- */
-function closeEditor(){$("modal").classList.remove("open");$("dlg").innerHTML=""}
+function closeEditor(){$("modal").classList.remove("open");$("dlg").innerHTML="";$("dlg").style.maxWidth=""}
 function openEditor(k,kind,isNew){
   const e=kind==="event", dlg=$("dlg");
   let startOpts=e?"":'<option value="">Not scheduled</option>';
@@ -927,10 +1055,31 @@ function load(raw){
     state.ptimer=s.ptimer&&s.ptimer.paused&&Number.isFinite(s.ptimer.left)?{paused:true,left:Math.max(0,Math.min(POMO_MS,s.ptimer.left))}:(s.ptimer&&Number.isFinite(s.ptimer.end)?{end:s.ptimer.end}:null);
   }catch(e){}
 }
-try{const r=localStorage.getItem(KEY)||localStorage.getItem("today15.v3")||localStorage.getItem("today15.v2")||localStorage.getItem("today15.v1"); if(r)load(r)}catch(e){}
-render();
-scrollToNow();
-sbLoad();
+let started=false;
+function start(){
+  if(started)return; started=true;
+  document.body.classList.remove("locked"); $("auth").hidden=true;
+  const keys=[KEY]; if(!SB_ON||(sess&&sess.profile&&sess.profile.role==="admin"))keys.push("today15.v4","today15.v3","today15.v2","today15.v1"); // old single-user data goes to the admin
+  try{for(const k of keys){const r=localStorage.getItem(k); if(r){load(r);break}}}catch(e){}
+  render();
+  scrollToNow();
+  sbLoad();
+}
+async function gate(){
+  if(!SB_ON){start();return}
+  try{sess=JSON.parse(localStorage.getItem(AUTH_KEY)||"null")}catch(e){sess=null}
+  if(!sess||!sess.user){sess=null;showAuth("in");return}
+  try{
+    if(sess.expires_at-Date.now()<60000)await refreshOnce();
+    await loadProfile();
+  }catch(e){if(!sess)return} // session rejected: sign-in screen already shown; otherwise offline, use the cached profile
+  if(!sess.profile||!sess.profile.approved){showPending(sess.profile?"":"Can't reach the server right now.");return}
+  KEY="today15.v4."+sess.user.id;
+  $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut;
+  if(sess.profile.role==="admin"){$("teambtn").hidden=false;$("teambtn").onclick=openTeam;pendingCount()}
+  start();
+}
+gate();
 if("serviceWorker"in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>
 </body>
