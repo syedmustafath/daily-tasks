@@ -49,7 +49,7 @@ create or replace function public.is_approved() returns boolean
 create or replace function public.handle_user() returns trigger
   language plpgsql security definer set search_path = public as $$
 declare
-  admin_email text := lower('admin@example.com');   -- <<< EDIT ME: the admin's email address
+  admin_email text := lower('crackandbreak@gmail.com');   -- <<< EDIT ME: the admin's email address
 begin
   insert into public.profiles (id, email) values (new.id, new.email) on conflict (id) do nothing;
   if new.email_confirmed_at is not null and lower(new.email) = admin_email then
