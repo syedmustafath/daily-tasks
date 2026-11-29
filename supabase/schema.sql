@@ -113,6 +113,11 @@ create or replace function public.user_approved(uid uuid) returns boolean
   language sql stable security definer set search_path = public as
   $$ select exists (select 1 from public.profiles where id = uid and approved) $$;
 
+-- Tasks can only be assigned to approved non-admin members.
+create or replace function public.user_assignable(uid uuid) returns boolean
+  language sql stable security definer set search_path = public as
+  $$ select exists (select 1 from public.profiles where id = uid and approved and role <> 'admin') $$;
+
 -- Approved teammates can see each other (needed to pick who to assign to).
 drop policy if exists "profiles team read" on public.profiles;
 create policy "profiles team read" on public.profiles for select to authenticated using (public.is_approved() and approved);
@@ -125,7 +130,7 @@ drop policy if exists "assign delete" on public.assignments;
 create policy "assign read"   on public.assignments for select to authenticated
   using (public.is_approved() and (assigned_by = auth.uid() or assigned_to = auth.uid() or public.is_admin()));
 create policy "assign insert" on public.assignments for insert to authenticated
-  with check (public.is_approved() and assigned_by = auth.uid() and public.user_approved(assigned_to));
+  with check (public.is_approved() and assigned_by = auth.uid() and public.user_assignable(assigned_to));
 create policy "assign update" on public.assignments for update to authenticated
   using (public.is_approved() and (assigned_by = auth.uid() or assigned_to = auth.uid() or public.is_admin()))
   with check (public.is_approved() and (assigned_by = auth.uid() or assigned_to = auth.uid() or public.is_admin()));

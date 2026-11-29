@@ -511,6 +511,7 @@ async function pendingCount(){
 }
 /* ---------- assigned tasks (no limit; unlike your personal 15) ---------- */
 let asg=[], team={}, asgSeg="me";
+const isAdmin=()=>!!(sess&&sess.profile&&sess.profile.role==="admin"); // admins assign and report; they are never assignees
 const short=id=>{const u=team[id];return u?u.email.split("@")[0]:"Former member"};
 const fullName=id=>{const u=team[id];return u?u.email:"Former member"};
 const todayKey=()=>keyOf(new Date());
@@ -531,6 +532,7 @@ async function asgLoad(){
 }
 function renderAsg(){
   const me=sess.user.id, mine=asg.filter(a=>a.assigned_to===me), by=asg.filter(a=>a.assigned_by===me);
+  if(isAdmin())asgSeg="by"; $("sgme").hidden=isAdmin();
   $("sgme").textContent="To me · "+mine.filter(a=>a.status!=="done").length+" open";
   $("sgby").textContent="By me · "+by.length;
   $("sgme").classList.toggle("on",asgSeg==="me"); $("sgby").classList.toggle("on",asgSeg==="by");
@@ -574,7 +576,7 @@ async function asgDelete(a){
 function openAssign(a){
   const dlg=$("dlg"), edit=!!a, me=sess.user.id;
   dlg.style.maxWidth="420px";
-  const people=Object.values(team).sort((x,y)=>(x.id===me?-1:y.id===me?1:x.email.localeCompare(y.email)));
+  const people=Object.values(team).filter(u=>u.role!=="admin").sort((x,y)=>(x.id===me?-1:y.id===me?1:x.email.localeCompare(y.email)));
   dlg.innerHTML=`<h3>${edit?"Edit assignment":"Assign a task"}</h3>
     <label>Task</label><input type="text" id="atitle" maxlength="200" placeholder="What needs doing?">
     <label>Notes (optional)</label><textarea id="anotes" maxlength="2000"></textarea>
@@ -613,7 +615,7 @@ function reportRows(){
   return asg.filter(a=>(rScope==="all"||(rScope==="by"?a.assigned_by===me:a.assigned_to===me))&&new Date(a.created_at).getTime()>=cut);
 }
 function openReport(){
-  const admin=sess.profile&&sess.profile.role==="admin"; if(!rScope)rScope=admin?"all":"by";
+  const admin=isAdmin(); if(!rScope)rScope=admin?"all":"by";
   const dlg=$("dlg"), rows=reportRows(), done=rows.filter(a=>a.status==="done"), od=rows.filter(isOverdue);
   dlg.style.maxWidth="860px"; dlg.style.maxHeight="90vh"; dlg.style.overflow="auto";
   const pct=(n,d)=>d?Math.round(n/d*100):0;
@@ -626,7 +628,7 @@ function openReport(){
     h:(()=>{const x=r.filter(a=>a.status==="done"&&a.completed_at).map(a=>(new Date(a.completed_at)-new Date(a.created_at))/36e5);return x.length?x.reduce((p,q)=>p+q,0)/x.length:null})()})).sort((x,y)=>pct(y.d,y.n)-pct(x.d,x.n)||y.n-x.n);
   const ft=h=>h==null?"–":h<48?Math.round(h)+" h":(h/24).toFixed(1)+" d";
   dlg.innerHTML=`<h3>Task completion report</h3>
-    <div class="rfilt"><select id="rsc" aria-label="Scope">${admin?'<option value="all">Everyone</option>':""}<option value="by">Assigned by me</option><option value="to">Assigned to me</option></select>
+    <div class="rfilt"><select id="rsc" aria-label="Scope">${admin?'<option value="all">Everyone</option>':""}<option value="by">Assigned by me</option>${admin?"":'<option value="to">Assigned to me</option>'}</select>
     <select id="rdy" aria-label="Period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></div>
     <div class="rsum"><div><b>${rows.length}</b><span>Assigned</span></div><div><b>${done.length}</b><span>Completed</span></div><div><b>${pct(done.length,rows.length)}%</b><span>Completion rate</span></div><div><b>${rows.length-done.length}</b><span>Open</span></div><div><b>${od.length}</b><span>Overdue</span></div><div><b>${dued.length?pct(ontime.length,dued.length)+"%":"–"}</b><span>Done on time</span></div><div><b>${avgTxt}</b><span>Avg. time to finish</span></div></div>
     ${rows.length?`<h2 style="margin:14px 0 6px">By person</h2><div class="rscroll"><table class="rtab"><tr><th>Person</th><th>Assigned</th><th>Done</th><th>Open</th><th>Overdue</th><th>Completion</th><th>Avg. time</th></tr>${people.map(p=>`<tr><td title="${esc(fullName(p.id))}">${esc(short(p.id))}</td><td>${p.n}</td><td>${p.d}</td><td>${p.n-p.d}</td><td>${p.o?`<span class="warn">${p.o}</span>`:0}</td><td><span class="rb"><i style="width:${pct(p.d,p.n)}%"></i></span>${pct(p.d,p.n)}%</td><td>${ft(p.h)}</td></tr>`).join("")}</table></div>
