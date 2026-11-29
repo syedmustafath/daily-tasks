@@ -1,6 +1,6 @@
 -- Run this in the Supabase SQL editor (Project -> SQL Editor). Safe to re-run.
 --
--- BEFORE RUNNING: change the admin email on the line marked <<< EDIT ME below.
+-- BEFORE RUNNING: change the admin email on the line marked <<< EDIT ME below (one place only).
 -- Then open the app and use "Create account" with that exact email: it becomes the admin.
 -- Everyone else who creates an account waits as "pending" until an admin approves them
 -- from the app's "Team" screen.
@@ -18,6 +18,12 @@ alter table public.today15 enable row level security;
 drop policy if exists "anon read"   on public.today15;
 drop policy if exists "anon insert" on public.today15;
 drop policy if exists "anon update" on public.today15;   -- no policies left: the anon key can no longer touch it
+
+-- App settings (not readable by clients). The admin email lives here.
+create table if not exists public.app_config (key text primary key, value text not null);
+alter table public.app_config enable row level security;
+insert into public.app_config (key, value) values ('admin_email', lower('admin@example.com'))   -- <<< EDIT ME: the admin's email address
+  on conflict (key) do update set value = excluded.value;
 
 -- One profile per signed-up user.
 create table if not exists public.profiles (
@@ -49,7 +55,7 @@ create or replace function public.is_approved() returns boolean
 create or replace function public.handle_user() returns trigger
   language plpgsql security definer set search_path = public as $$
 declare
-  admin_email text := lower('admin@example.com');   -- <<< EDIT ME: the admin's email address
+  admin_email text := (select value from public.app_config where key = 'admin_email');
 begin
   insert into public.profiles (id, email) values (new.id, new.email) on conflict (id) do nothing;
   if new.email_confirmed_at is not null and lower(new.email) = admin_email then
@@ -60,6 +66,14 @@ begin
   end if;
   return new;
 end $$;
+
+-- Accounts created before this script ran: give them profiles, and promote the admin if already confirmed.
+insert into public.profiles (id, email) select id, email from auth.users on conflict (id) do nothing;
+update public.profiles p set role = 'admin', approved = true
+  from auth.users u, public.app_config c
+  where u.id = p.id and u.email_confirmed_at is not null and c.key = 'admin_email' and lower(u.email) = c.value;
+insert into public.planner (user_id, data)
+  select p.id, t.data from public.profiles p, public.today15 t where p.role = 'admin' and t.id = 'main' on conflict do nothing;
 
 drop trigger if exists on_auth_user on auth.users;
 create trigger on_auth_user after insert or update of email_confirmed_at on auth.users
@@ -78,6 +92,3 @@ drop policy if exists "planner update" on public.planner;
 create policy "planner read"   on public.planner for select to authenticated using (user_id = auth.uid() and public.is_approved());
 create policy "planner insert" on public.planner for insert to authenticated with check (user_id = auth.uid() and public.is_approved());
 create policy "planner update" on public.planner for update to authenticated using (user_id = auth.uid() and public.is_approved()) with check (user_id = auth.uid() and public.is_approved());
-
--- If the admin already signed up before you ran this script, promote them by hand:
---   update public.profiles set role = 'admin', approved = true where lower(email) = lower('you@example.com');

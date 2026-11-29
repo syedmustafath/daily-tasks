@@ -418,13 +418,17 @@ function showPending(note){
   $("aform").onsubmit=async ev=>{
     ev.preventDefault();
     try{await loadProfile(); if(sess.profile.approved){location.reload();return} $("amsg").textContent="Not approved yet."}
-    catch(e){$("amsg").textContent="Couldn't check. Try again."}
+    catch(e){$("amsg").textContent=e.http?e.message:"Can't reach the server. Try again."}
   };
   $("aout").onclick=signOut;
 }
 async function loadProfile(){
   const r=await sbFetch("/rest/v1/profiles?id=eq."+sess.user.id+"&select=role,approved");
-  if(!r.ok)throw new Error(r.status);
+  if(!r.ok){
+    const j=await r.json().catch(()=>({}));
+    const e=new Error(r.status===404||j.code==="PGRST205"?"The database isn't set up yet. Run supabase/schema.sql in the Supabase SQL editor.":(j.message||"Server error "+r.status));
+    e.http=r.status; throw e;
+  }
   const rows=await r.json();
   sess.profile=rows[0]||{role:"member",approved:false}; authSave();
 }
@@ -1072,7 +1076,10 @@ async function gate(){
   try{
     if(sess.expires_at-Date.now()<60000)await refreshOnce();
     await loadProfile();
-  }catch(e){if(!sess)return} // session rejected: sign-in screen already shown; otherwise offline, use the cached profile
+  }catch(e){
+    if(!sess)return; // session rejected: sign-in screen already shown
+    if(e.http&&!sess.profile){showPending(e.message);return} // server answered with an error: show it
+  } // otherwise offline: fall back to the cached profile
   if(!sess.profile||!sess.profile.approved){showPending(sess.profile?"":"Can't reach the server right now.");return}
   KEY="today15.v4."+sess.user.id;
   $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut;
