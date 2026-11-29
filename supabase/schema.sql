@@ -92,3 +92,58 @@ drop policy if exists "planner update" on public.planner;
 create policy "planner read"   on public.planner for select to authenticated using (user_id = auth.uid() and public.is_approved());
 create policy "planner insert" on public.planner for insert to authenticated with check (user_id = auth.uid() and public.is_approved());
 create policy "planner update" on public.planner for update to authenticated using (user_id = auth.uid() and public.is_approved()) with check (user_id = auth.uid() and public.is_approved());
+
+-- ---------- Assigned tasks ----------
+create table if not exists public.assignments (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null check (char_length(title) between 1 and 200),
+  notes        text not null default '' check (char_length(notes) <= 2000),
+  assigned_by  uuid not null references auth.users(id) on delete cascade,
+  assigned_to  uuid not null references auth.users(id) on delete cascade,
+  due          date,
+  status       text not null default 'open' check (status in ('open','done')),
+  created_at   timestamptz not null default now(),
+  completed_at timestamptz
+);
+create index if not exists assignments_to_idx on public.assignments (assigned_to);
+create index if not exists assignments_by_idx on public.assignments (assigned_by);
+alter table public.assignments enable row level security;
+
+create or replace function public.user_approved(uid uuid) returns boolean
+  language sql stable security definer set search_path = public as
+  $$ select exists (select 1 from public.profiles where id = uid and approved) $$;
+
+-- Approved teammates can see each other (needed to pick who to assign to).
+drop policy if exists "profiles team read" on public.profiles;
+create policy "profiles team read" on public.profiles for select to authenticated using (public.is_approved() and approved);
+
+-- You see tasks you assigned or received; admins see everything (for the completion report).
+drop policy if exists "assign read"   on public.assignments;
+drop policy if exists "assign insert" on public.assignments;
+drop policy if exists "assign update" on public.assignments;
+drop policy if exists "assign delete" on public.assignments;
+create policy "assign read"   on public.assignments for select to authenticated
+  using (public.is_approved() and (assigned_by = auth.uid() or assigned_to = auth.uid() or public.is_admin()));
+create policy "assign insert" on public.assignments for insert to authenticated
+  with check (public.is_approved() and assigned_by = auth.uid() and public.user_approved(assigned_to));
+create policy "assign update" on public.assignments for update to authenticated
+  using (public.is_approved() and (assigned_by = auth.uid() or assigned_to = auth.uid() or public.is_admin()))
+  with check (public.is_approved() and (assigned_by = auth.uid() or assigned_to = auth.uid() or public.is_admin()));
+create policy "assign delete" on public.assignments for delete to authenticated
+  using (public.is_approved() and (assigned_by = auth.uid() or public.is_admin()));
+
+-- The assignee may only mark a task done / not done. Completion time is set here, so it can't be forged.
+create or replace function public.assignment_guard() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and auth.uid() <> old.assigned_by and not public.is_admin() then
+    new.title := old.title; new.notes := old.notes; new.due := old.due;
+  end if;
+  new.assigned_by := old.assigned_by; new.assigned_to := old.assigned_to; new.created_at := old.created_at;
+  if new.status = 'done' and old.status <> 'done' then new.completed_at := now();
+  elsif new.status = 'open' then new.completed_at := null;
+  else new.completed_at := old.completed_at; end if;
+  return new;
+end $$;
+drop trigger if exists assignment_guard on public.assignments;
+create trigger assignment_guard before update on public.assignments for each row execute function public.assignment_guard();

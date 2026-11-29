@@ -18,6 +18,14 @@ One-time setup:
 If the admin signed up before you ran the SQL, that is fine: the script creates profiles for existing accounts and promotes the admin if their email is confirmed.
 Access is enforced by row-level security in the database, not just the UI. Passwords are handled by Supabase Auth and never stored by this app.
 
+## Assigned tasks
+When signed in, the planner is three panels side by side: **Tasks / Calendar / Assigned** (three tabs on a phone).
+- **+ Assign** creates a task for one or more teammates (or yourself), with optional notes and due date. There is no limit on assigned tasks; the 15-task cap applies only to your personal daily list.
+- **To me** lists what others assigned you; tick the circle to mark it done. **By me** lists what you assigned, with edit and delete.
+- **📋 Report** shows completion rate, open and overdue counts, on-time rate and average time to finish, per person and per task, filterable by period, with a CSV download. Admins can report on everyone; other members see tasks they assigned or received.
+
+Re-run `supabase/schema.sql` once after updating to create the `assignments` table.
+
 ## Google Calendar push
 The **📅 Push to Google Calendar** button (under the schedule) creates events for the day you're viewing:
 scheduled tasks and your events, coloured by priority. Pressing it again **updates** them (no duplicates),

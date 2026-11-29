@@ -31,6 +31,7 @@ html[data-theme=mono]{color-scheme:light;--bg:#f3f2ed;--card:#fbfbf8;--ink:#0a0a
 h1{line-height:0}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+body.hasasg .wrap{max-width:1560px}
 .wrap{max-width:1040px;margin:0 auto;padding:20px 16px 60px}
 header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
 h1{margin:0}
@@ -64,7 +65,40 @@ h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .pcount{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:20px;align-items:start}
 .tabs{display:none}
+.asg{display:none}
+body.hasasg .asg{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1fr)}
+@media(min-width:761px) and (max-width:1199px){ /* medium: Assigned drops under Tasks + Calendar */
+  body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px)}
+  body.hasasg .asg{grid-column:1/-1}
+}
+.asgseg{display:flex;gap:6px;padding:10px 14px 0}
+.asgseg button{flex:1;padding:6px 8px;font-size:13px;font-weight:600;border-radius:999px;color:var(--mute)}
+.asgseg button.on,.asgseg button.on:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.asglist{padding:8px 14px 14px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;min-height:0}
+.ai{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.ai.done{opacity:.55}.ai.done .at{text-decoration:line-through}
+.ai .ack{width:26px;height:26px;border-radius:50%;padding:0;flex:none;border:2px solid var(--line2);line-height:1;font-size:14px;color:var(--onacc);margin-top:1px}
+.ai.done .ack{background:var(--acc);border-color:var(--acc)}
+.ai .ab{flex:1;min-width:0}
+.ai .at{font-weight:600;overflow-wrap:anywhere}
+.ai .am{font-size:12.5px;color:var(--mute);margin-top:2px}
+.ai .an{font-size:13px;color:var(--mute);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai .ax{display:flex;gap:4px;flex:none}
+.ai .ax button{padding:3px 8px;font-size:13px;border-radius:8px}
+.badge.o{background:#fde8e8;color:var(--warn)}.badge.d{background:var(--accbg);color:var(--acc)}
+.rsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}
+.rsum div{border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.rsum b{display:block;font-size:22px;color:var(--acc);font-variant-numeric:tabular-nums}.rsum span{font-size:12px;color:var(--mute)}
+.rtab{width:100%;border-collapse:collapse;font-size:13px}
+.rtab th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line2)}
+.rtab td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.rtab .rb{display:inline-block;width:70px;height:8px;background:var(--track);border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:6px}
+.rtab .rb i{display:block;height:100%;background:var(--acc)}
+.rscroll{overflow-x:auto}
+.rfilt{display:flex;gap:8px;flex-wrap:wrap}.rfilt select{width:auto!important;padding:6px 10px;font-size:14px}
 @media(min-width:761px){ /* desktop: calendar stays in view and scrolls on its own */
+  body.hasasg .asg{position:sticky;top:12px;max-height:max(380px,calc(100vh - 260px))}
   .cal{position:sticky;top:12px;display:flex;flex-direction:column;max-height:max(380px,calc(100vh - 260px))}
   .calscroll{overflow-y:auto;flex:1;min-height:0}
 }
@@ -75,12 +109,14 @@ h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
   .tabs button{flex:1;padding:10px 8px;font-weight:600;border-radius:999px;background:var(--card);color:var(--mute)}
   .tabs button.on,.tabs button.on:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--onacc)}
   .tabs small{font-weight:500;opacity:.8;margin-left:4px}
-  .cols[data-tab=tasks] .cal{display:none}
-  .cols[data-tab=cal] section{display:none}
+  body.hasasg .cols{grid-template-columns:minmax(0,1fr)}
+  .cols[data-tab=tasks] .cal,.cols[data-tab=tasks] .asg{display:none!important}
+  .cols[data-tab=cal] section,.cols[data-tab=cal] .asg{display:none!important}
+  .cols[data-tab=asg] section,.cols[data-tab=asg] .cal{display:none}
 }
 form{display:flex;gap:8px;margin-bottom:14px}
-input[type=text],input[type=email],input[type=password],select{padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
-input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+input[type=text],input[type=email],input[type=password],input[type=date],textarea,select{padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,input[type=date]:focus,textarea:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
 form input[type=text]{flex:1;min-width:0;padding:12px 14px;box-shadow:var(--shadow)}
 input:disabled{opacity:.5}
 button{font:inherit;font-weight:500;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;transition:background .15s,border-color .15s}
@@ -161,7 +197,8 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .dlg{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 20px 50px rgba(15,23,42,.25);padding:20px;width:100%;max-width:360px}
 .dlg h3{margin:0 0 12px;font-size:17px}
 .dlg label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
-.dlg input[type=text],.dlg select{width:100%}
+.dlg input[type=text],.dlg input[type=date],.dlg textarea,.dlg select{width:100%}
+.dlg textarea{resize:vertical;min-height:70px}
 .dlg .r{display:flex;gap:8px}
 .dlg .r>*{flex:1}
 .dlg .row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
@@ -170,7 +207,7 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .tag.t{color:var(--acc);background:var(--accbg)}.tag.e{color:var(--ev);background:var(--evbg)}
 #pt{display:none}
 @media print{
-  .cal{position:static!important;max-height:none!important;display:block!important}.calscroll{overflow:visible!important}
+  .asg{display:none!important}.cal{position:static!important;max-height:none!important;display:block!important}.calscroll{overflow:visible!important}
   #stats,.sbtn{display:none!important}
   .tabs{display:none!important}.cols .cal{display:block!important}
   html[data-theme]{color-scheme:light;--bg:#fff;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--line2:#cbd5e1;--acc:#2563eb;--accbg:#eaf1ff;--ev:#d97706;--evbg:#fff4de;--soft:#f8fafc;--pb0:#fee2e2;--pe0:#dc2626;--pb1:#ffedd5;--pe1:#ea580c;--pb2:#dbeafe;--pe2:#2563eb;--pb3:#e2e8f0;--pe3:#64748b;--pb9:#f1f5f9;--pe9:#94a3b8}
@@ -253,7 +290,7 @@ body.locked .wrap{display:none}
   <div class="bar"><i id="bar"></i></div>
   <div class="pomo"><h2>Pomodoros</h2><button class="pplay" id="pplay"></button><button id="ppause" class="ppause" hidden></button><span class="ptime" id="ptime" hidden></span><div id="pomo"></div><span class="pcount" id="pcount"></span></div>
   <div id="stats"></div>
-  <nav class="tabs" role="tablist"><button role="tab" data-tab="tasks" id="tabT"></button><button role="tab" data-tab="cal" id="tabC"></button></nav>
+  <nav class="tabs" role="tablist"><button role="tab" data-tab="tasks" id="tabT"></button><button role="tab" data-tab="cal" id="tabC"></button><button role="tab" data-tab="asg" id="tabA" hidden></button></nav>
   <div class="cols" id="cols" data-tab="tasks">
     <section>
       <form id="f">
@@ -278,6 +315,11 @@ body.locked .wrap{display:none}
         <button class="primary" id="complete" style="margin-top:8px">✓ Complete today</button>
         <div class="cinfo" id="cinfo"></div>
       </div>
+    </aside>
+    <aside class="asg" id="asg">
+      <div class="calhead"><h2>Assigned</h2><div class="calbtns"><button id="asgrep">📋 Report</button><button class="evbtn" id="asgnew">+ Assign</button></div></div>
+      <div class="asgseg"><button id="sgme" data-s="me"></button><button id="sgby" data-s="by"></button></div>
+      <div class="asglist" id="asglist"></div>
     </aside>
   </div>
 </div>
@@ -466,6 +508,147 @@ async function pendingCount(){
     const r=await sbFetch("/rest/v1/profiles?approved=eq.false&select=id"); if(!r.ok)return;
     const n=(await r.json()).length; $("teambtn").textContent=n?"👥 Team ("+n+")":"👥 Team";
   }catch(e){}
+}
+/* ---------- assigned tasks (no limit; unlike your personal 15) ---------- */
+let asg=[], team={}, asgSeg="me";
+const short=id=>{const u=team[id];return u?u.email.split("@")[0]:"Former member"};
+const fullName=id=>{const u=team[id];return u?u.email:"Former member"};
+const todayKey=()=>keyOf(new Date());
+const isOverdue=a=>a.status!=="done"&&a.due&&a.due<todayKey();
+async function asgLoad(){
+  if(!sess)return;
+  try{
+    const tr=await sbFetch("/rest/v1/profiles?approved=eq.true&select=id,email,role&order=email.asc");
+    if(tr.ok)team=Object.fromEntries((await tr.json()).map(u=>[u.id,u]));
+    const rows=[]; // page through so there is no 1000-row ceiling
+    for(let off=0;;off+=1000){
+      const r=await sbFetch("/rest/v1/assignments?select=*&order=created_at.desc&limit=1000&offset="+off);
+      if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error(r.status===404||j.code==="PGRST205"?"Run the latest supabase/schema.sql to enable assigned tasks.":"Couldn't load assignments.");e.http=r.status;throw e}
+      const part=await r.json(); rows.push(...part); if(part.length<1000)break;
+    }
+    asg=rows; renderAsg();
+  }catch(e){$("asglist").innerHTML='<div class="empty">'+esc(e.http?e.message:"Can't reach the server.")+'</div>'}
+}
+function renderAsg(){
+  const me=sess.user.id, mine=asg.filter(a=>a.assigned_to===me), by=asg.filter(a=>a.assigned_by===me);
+  $("sgme").textContent="To me · "+mine.filter(a=>a.status!=="done").length+" open";
+  $("sgby").textContent="By me · "+by.length;
+  $("sgme").classList.toggle("on",asgSeg==="me"); $("sgby").classList.toggle("on",asgSeg==="by");
+  const list=(asgSeg==="me"?mine:by).slice().sort((x,y)=>{
+    if((x.status==="done")!==(y.status==="done"))return x.status==="done"?1:-1;
+    if(x.status==="done")return (y.completed_at||"").localeCompare(x.completed_at||"");
+    return (x.due||"9999").localeCompare(y.due||"9999")||y.created_at.localeCompare(x.created_at);
+  });
+  const box=$("asglist"); box.innerHTML="";
+  if(!list.length)box.innerHTML='<div class="empty">'+(asgSeg==="me"?"Nothing assigned to you.":"You haven't assigned anything yet. Use + Assign.")+'</div>';
+  list.forEach(a=>{
+    const d=document.createElement("div"); d.className="ai"+(a.status==="done"?" done":"");
+    const who=asgSeg==="me"?"From "+short(a.assigned_by):"To "+short(a.assigned_to);
+    const due=a.due?" · Due "+dayLabel(a.due):"";
+    d.innerHTML=(asgSeg==="me"?`<button class="ack" aria-label="${a.status==="done"?"Mark not done":"Mark done"}">${a.status==="done"?"✓":""}</button>`:"")+
+      `<div class="ab"><div class="at">${esc(a.title)}</div><div class="am" title="${esc(asgSeg==="me"?fullName(a.assigned_by):fullName(a.assigned_to))}">${esc(who)}${esc(due)} ${isOverdue(a)?'<span class="badge o">Overdue</span>':""}${asgSeg==="by"?` <span class="badge ${a.status==="done"?"d":""}">${a.status==="done"?"Done":"Open"}</span>`:""}</div>${a.notes?`<div class="an">${esc(a.notes)}</div>`:""}</div>`+
+      (asgSeg==="by"?'<div class="ax"><button class="ed" title="Edit">✎</button><button class="del warn" title="Delete">✕</button></div>':"");
+    const ck=d.querySelector(".ack"); if(ck)ck.onclick=()=>asgToggle(a);
+    const ed=d.querySelector(".ed"); if(ed)ed.onclick=()=>openAssign(a);
+    const dl=d.querySelector(".del"); if(dl)dl.onclick=()=>asgDelete(a);
+    box.append(d);
+  });
+  renderTabs();
+}
+async function asgToggle(a){
+  const prev={status:a.status,completed_at:a.completed_at}, done=a.status!=="done";
+  a.status=done?"done":"open"; a.completed_at=done?new Date().toISOString():null; renderAsg();
+  try{
+    const r=await sbFetch("/rest/v1/assignments?id=eq."+a.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:a.status})});
+    if(!r.ok)throw new Error(r.status);
+  }catch(e){Object.assign(a,prev);renderAsg();msg("Couldn't update that task.")}
+}
+async function asgDelete(a){
+  if(!confirm('Delete "'+a.title+'" for '+short(a.assigned_to)+"?"))return;
+  try{
+    const r=await sbFetch("/rest/v1/assignments?id=eq."+a.id,{method:"DELETE",headers:{Prefer:"return=minimal"}});
+    if(!r.ok)throw new Error(r.status);
+    asg=asg.filter(z=>z.id!==a.id); renderAsg();
+  }catch(e){msg("Couldn't delete that task.")}
+}
+function openAssign(a){
+  const dlg=$("dlg"), edit=!!a, me=sess.user.id;
+  dlg.style.maxWidth="420px";
+  const people=Object.values(team).sort((x,y)=>(x.id===me?-1:y.id===me?1:x.email.localeCompare(y.email)));
+  dlg.innerHTML=`<h3>${edit?"Edit assignment":"Assign a task"}</h3>
+    <label>Task</label><input type="text" id="atitle" maxlength="200" placeholder="What needs doing?">
+    <label>Notes (optional)</label><textarea id="anotes" maxlength="2000"></textarea>
+    <label>Due date (optional)</label><input type="date" id="adue">
+    ${edit?`<label>Assigned to</label><div>${esc(fullName(a.assigned_to))}</div>`:`<label>Assign to <button type="button" class="alink" id="aall" style="padding:0 6px;font-size:13px">select all</button></label>
+    <div id="apeople" style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px 10px">${people.map(u=>`<label style="display:flex;gap:8px;align-items:center;margin:4px 0;color:var(--ink);font-size:14px"><input type="checkbox" value="${u.id}"> ${esc(u.email)}${u.id===me?" (you)":""}</label>`).join("")||'<span class="msg">No teammates found.</span>'}</div>`}
+    <div class="msg" id="amsg2"></div>
+    <div class="row"><button id="acan">Cancel</button><button class="primary" id="asv">${edit?"Save":"Assign"}</button></div>`;
+  $("modal").classList.add("open");
+  if(edit){$("atitle").value=a.title;$("anotes").value=a.notes||"";$("adue").value=a.due||""}
+  else $("aall").onclick=()=>{const bs=[...dlg.querySelectorAll("#apeople input")],on=bs.some(b=>!b.checked);bs.forEach(b=>b.checked=on)};
+  $("acan").onclick=closeEditor; $("atitle").focus();
+  $("asv").onclick=async()=>{
+    const title=$("atitle").value.trim(), notes=$("anotes").value.trim(), due=$("adue").value||null, m=$("amsg2");
+    if(!title){$("atitle").focus();return}
+    const to=edit?[]:[...dlg.querySelectorAll("#apeople input:checked")].map(b=>b.value);
+    if(!edit&&!to.length){m.textContent="Pick at least one person.";return}
+    $("asv").disabled=true; m.textContent="Saving…";
+    try{
+      if(edit){
+        const r=await sbFetch("/rest/v1/assignments?id=eq."+a.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({title,notes,due})});
+        if(!r.ok)throw new Error(r.status); Object.assign(a,{title,notes,due});
+      }else{
+        const r=await sbFetch("/rest/v1/assignments",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(to.map(id=>({title,notes,due,assigned_by:me,assigned_to:id})))});
+        if(!r.ok)throw new Error(r.status); asg.unshift(...await r.json());
+        msg("Assigned to "+to.length+(to.length===1?" person.":" people."));
+      }
+      closeEditor(); renderAsg();
+    }catch(e){m.textContent="Couldn't save. Try again."; $("asv").disabled=false}
+  };
+}
+/* ---- completion report ---- */
+let rScope=null, rDays=30;
+function reportRows(){
+  const me=sess.user.id, cut=rDays?Date.now()-rDays*864e5:0;
+  return asg.filter(a=>(rScope==="all"||(rScope==="by"?a.assigned_by===me:a.assigned_to===me))&&new Date(a.created_at).getTime()>=cut);
+}
+function openReport(){
+  const admin=sess.profile&&sess.profile.role==="admin"; if(!rScope)rScope=admin?"all":"by";
+  const dlg=$("dlg"), rows=reportRows(), done=rows.filter(a=>a.status==="done"), od=rows.filter(isOverdue);
+  dlg.style.maxWidth="860px"; dlg.style.maxHeight="90vh"; dlg.style.overflow="auto";
+  const pct=(n,d)=>d?Math.round(n/d*100):0;
+  const hrs=done.filter(a=>a.completed_at).map(a=>(new Date(a.completed_at)-new Date(a.created_at))/36e5);
+  const avg=hrs.length?hrs.reduce((x,y)=>x+y,0)/hrs.length:null;
+  const avgTxt=avg==null?"–":avg<48?Math.round(avg)+" h":(avg/24).toFixed(1)+" d";
+  const dued=done.filter(a=>a.due&&a.completed_at), ontime=dued.filter(a=>keyOf(new Date(a.completed_at))<=a.due);
+  const by={}; rows.forEach(a=>{(by[a.assigned_to]=by[a.assigned_to]||[]).push(a)});
+  const people=Object.entries(by).map(([id,r])=>({id,n:r.length,d:r.filter(a=>a.status==="done").length,o:r.filter(isOverdue).length,
+    h:(()=>{const x=r.filter(a=>a.status==="done"&&a.completed_at).map(a=>(new Date(a.completed_at)-new Date(a.created_at))/36e5);return x.length?x.reduce((p,q)=>p+q,0)/x.length:null})()})).sort((x,y)=>pct(y.d,y.n)-pct(x.d,x.n)||y.n-x.n);
+  const ft=h=>h==null?"–":h<48?Math.round(h)+" h":(h/24).toFixed(1)+" d";
+  dlg.innerHTML=`<h3>Task completion report</h3>
+    <div class="rfilt"><select id="rsc" aria-label="Scope">${admin?'<option value="all">Everyone</option>':""}<option value="by">Assigned by me</option><option value="to">Assigned to me</option></select>
+    <select id="rdy" aria-label="Period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></div>
+    <div class="rsum"><div><b>${rows.length}</b><span>Assigned</span></div><div><b>${done.length}</b><span>Completed</span></div><div><b>${pct(done.length,rows.length)}%</b><span>Completion rate</span></div><div><b>${rows.length-done.length}</b><span>Open</span></div><div><b>${od.length}</b><span>Overdue</span></div><div><b>${dued.length?pct(ontime.length,dued.length)+"%":"–"}</b><span>Done on time</span></div><div><b>${avgTxt}</b><span>Avg. time to finish</span></div></div>
+    ${rows.length?`<h2 style="margin:14px 0 6px">By person</h2><div class="rscroll"><table class="rtab"><tr><th>Person</th><th>Assigned</th><th>Done</th><th>Open</th><th>Overdue</th><th>Completion</th><th>Avg. time</th></tr>${people.map(p=>`<tr><td title="${esc(fullName(p.id))}">${esc(short(p.id))}</td><td>${p.n}</td><td>${p.d}</td><td>${p.n-p.d}</td><td>${p.o?`<span class="warn">${p.o}</span>`:0}</td><td><span class="rb"><i style="width:${pct(p.d,p.n)}%"></i></span>${pct(p.d,p.n)}%</td><td>${ft(p.h)}</td></tr>`).join("")}</table></div>
+    <h2 style="margin:16px 0 6px">All tasks</h2><div class="rscroll"><table class="rtab"><tr><th>Task</th><th>To</th><th>From</th><th>Due</th><th>Status</th></tr>${rows.slice().sort((x,y)=>y.created_at.localeCompare(x.created_at)).map(a=>`<tr><td>${esc(a.title)}</td><td>${esc(short(a.assigned_to))}</td><td>${esc(short(a.assigned_by))}</td><td>${a.due?esc(dayLabel(a.due)):"–"}</td><td>${a.status==="done"?"Done "+(a.completed_at?esc(dayLabel(keyOf(new Date(a.completed_at)))):""):isOverdue(a)?'<span class="warn">Overdue</span>':"Open"}</td></tr>`).join("")}</table></div>`:'<div class="empty">No assignments in this period.</div>'}
+    <div class="row"><button id="rcsv"${rows.length?"":" disabled"}>⬇ Download CSV</button><button class="primary" id="rcl">Close</button></div>`;
+  $("modal").classList.add("open");
+  $("rsc").value=rScope; $("rdy").value=String(rDays);
+  $("rsc").onchange=e=>{rScope=e.target.value;openReport()}; $("rdy").onchange=e=>{rDays=+e.target.value;openReport()};
+  $("rcl").onclick=closeEditor;
+  $("rcsv").onclick=()=>{
+    const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+    const csv=[["Task","Notes","Assigned to","Assigned by","Created","Due","Status","Completed"].map(q).join(",")].concat(rows.map(a=>[a.title,a.notes,fullName(a.assigned_to),fullName(a.assigned_by),a.created_at,a.due,a.status,a.completed_at].map(q).join(","))).join("\r\n");
+    const l=document.createElement("a"); l.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv"})); l.download="task-report-"+todayKey()+".csv"; l.click(); setTimeout(()=>URL.revokeObjectURL(l.href),2000);
+  };
+}
+function asgInit(){
+  document.body.classList.add("hasasg"); $("tabA").hidden=false;
+  $("asgnew").onclick=()=>openAssign(); $("asgrep").onclick=openReport;
+  $("sgme").onclick=()=>{asgSeg="me";renderAsg()}; $("sgby").onclick=()=>{asgSeg="by";renderAsg()};
+  renderAsg(); asgLoad();
+  setInterval(()=>{if(!document.hidden)asgLoad()},60000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)asgLoad()});
 }
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}
@@ -829,9 +1012,10 @@ function renderTabs(){
   const open=state.tasks.filter(k=>k.start==null).length, sch=state.tasks.length-open+state.events.length;
   $("cols").dataset.tab=tab;
   $("tabT").innerHTML="Tasks<small>"+open+"</small>"; $("tabC").innerHTML="Calendar<small>"+sch+"</small>";
-  [["tabT","tasks"],["tabC","cal"]].forEach(([id,t])=>{const b=$(id);b.classList.toggle("on",tab===t);b.setAttribute("aria-selected",tab===t)});
+  if(document.body.classList.contains("hasasg"))$("tabA").innerHTML="Assigned<small>"+asg.filter(a=>a.assigned_to===sess.user.id&&a.status!=="done").length+"</small>";
+  [["tabT","tasks"],["tabC","cal"],["tabA","asg"]].forEach(([id,t])=>{const b=$(id);b.classList.toggle("on",tab===t);b.setAttribute("aria-selected",tab===t)});
 }
-$("tabT").onclick=()=>setTab("tasks"); $("tabC").onclick=()=>setTab("cal");
+$("tabT").onclick=()=>setTab("tasks"); $("tabC").onclick=()=>setTab("cal"); $("tabA").onclick=()=>setTab("asg");
 function render(){
   const t=state.tasks, list=$("list");
   $("n").textContent=t.length;
@@ -919,7 +1103,7 @@ function startDrag(e,k,kind,srcEl){
 }
 
 /* ---------- editor dialog ---------- */
-function closeEditor(){$("modal").classList.remove("open");$("dlg").innerHTML="";$("dlg").style.maxWidth=""}
+function closeEditor(){$("modal").classList.remove("open");$("dlg").innerHTML="";$("dlg").style.cssText=""}
 function openEditor(k,kind,isNew){
   const e=kind==="event", dlg=$("dlg");
   let startOpts=e?"":'<option value="">Not scheduled</option>';
@@ -1085,6 +1269,7 @@ async function gate(){
   $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut;
   if(sess.profile.role==="admin"){$("teambtn").hidden=false;$("teambtn").onclick=openTeam;pendingCount()}
   start();
+  asgInit();
 }
 gate();
 if("serviceWorker"in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
