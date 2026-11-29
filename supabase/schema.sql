@@ -22,7 +22,7 @@ drop policy if exists "anon update" on public.today15;   -- no policies left: th
 -- App settings (not readable by clients). The admin email lives here.
 create table if not exists public.app_config (key text primary key, value text not null);
 alter table public.app_config enable row level security;
-insert into public.app_config (key, value) values ('admin_email', lower('admin@example.com'))   -- <<< EDIT ME: the admin's email address
+insert into public.app_config (key, value) values ('admin_email', lower('crackandbreak@gmail.com'))   -- <<< EDIT ME: the admin's email address
   on conflict (key) do update set value = excluded.value;
 
 -- One profile per signed-up user.
