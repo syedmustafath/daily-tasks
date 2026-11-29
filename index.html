@@ -44,8 +44,7 @@ h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .pomo h2{flex:none}
 #pomo{display:flex;gap:0;flex:1;flex-wrap:wrap;align-items:flex-end}
 .pg{display:flex;flex-direction:column;gap:4px}
-.pg+.pg{margin-left:16px;padding-left:16px;border-left:1px dashed var(--line2)}
-.pgl{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.pg+.pg{margin-left:8px}
 .pcs{display:flex;gap:8px}
 .pplay{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600;padding:8px 14px;border-radius:999px;font-variant-numeric:tabular-nums;min-width:110px}
 .pplay:hover:not(:disabled){background:var(--acch);border-color:var(--acch)}
@@ -432,9 +431,8 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden){placeNow(
 addEventListener("focus",()=>{placeNow();scrollToNow()}); // switching back to this window
 function renderPomo(){
   const box=$("pomo"); box.innerHTML="";
-  ["Before lunch","After lunch"].forEach((name,gi)=>{
+  [0,1].forEach(gi=>{
     const g=document.createElement("div"); g.className="pg";
-    const l=document.createElement("div"); l.className="pgl"; l.textContent=name;
     const cs=document.createElement("div"); cs.className="pcs";
     for(let j=0;j<POMOS/2;j++){
       const i=gi*(POMOS/2)+j, on=state.pomo[i];
@@ -443,7 +441,7 @@ function renderPomo(){
       b.onclick=()=>{state.pomo[i]=!state.pomo[i];save();render()};
       cs.append(b);
     }
-    g.append(l,cs); box.append(g);
+    g.append(cs); box.append(g);
   });
   $("pcount").textContent=state.pomo.filter(Boolean).length+" / "+POMOS;
   renderTimer();
