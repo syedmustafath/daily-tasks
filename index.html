@@ -214,6 +214,12 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .dlg textarea{resize:vertical;min-height:70px}
 .dlg .r{display:flex;gap:8px}
 .dlg .r>*{flex:1}
+.tl{list-style:none;margin:2px 0 0;padding:0 0 0 18px;border-left:2px solid var(--line2);margin-left:5px}
+.tl li{position:relative;padding:3px 0 8px 10px;font-size:14px}
+.tl li::before{content:"";position:absolute;left:-24px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--acc)}
+.tl li.end::before{background:var(--acc)}.tl li.end.live::before{background:#16a34a;border-color:#16a34a}
+.tl small{color:var(--mute);font-size:12.5px;margin-left:2px}
+.tlsum{margin:0 0 4px 4px;font-size:14px;color:var(--mute)}.tlsum b{color:var(--ink)}
 .dlg .row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .dlg .row button{flex:1}
 .tag{font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px}
@@ -561,7 +567,7 @@ function renderAsg(){
   list.forEach(a=>{
     const d=document.createElement("div"); d.className="ai"+(a.status==="done"?" done":"");
     const who=asgSeg==="me"?"From "+short(a.assigned_by):"To "+short(a.assigned_to);
-    const due=a.due?" · Due "+dayLabel(a.due):"";
+    const due=(a.due?" · Due "+dayLabel(a.due):"")+" · "+(a.status==="done"&&a.completed_at?"Done in "+spanTxt(new Date(a.completed_at)-new Date(a.created_at)):"Created "+stampTxt(new Date(a.created_at).getTime())+" · running "+spanTxt(Date.now()-new Date(a.created_at)));
     d.innerHTML=(asgSeg==="me"?`<button class="ack" aria-label="${a.status==="done"?"Mark not done":"Mark done"}">${a.status==="done"?"✓":""}</button>`:"")+
       `<div class="ab"><div class="at">${esc(a.title)}</div><div class="am" title="${esc(asgSeg==="me"?fullName(a.assigned_by):fullName(a.assigned_to))}">${esc(who)}${esc(due)} ${isOverdue(a)?'<span class="badge o">Overdue</span>':""}${asgSeg==="by"?` <span class="badge ${a.status==="done"?"d":""}">${a.status==="done"?"Done":"Open"}</span>`:""}</div>${a.notes?`<div class="an">${esc(a.notes)}</div>`:""}</div>`+
       (asgSeg==="by"?'<div class="ax"><button class="ed" title="Edit">✎</button><button class="del warn" title="Delete">✕</button></div>':"");
@@ -687,7 +693,7 @@ function card(k,cls){
   g.addEventListener("pointerdown",e=>startDrag(e,k,"task",d));
   d.onclick=ev=>{if(ev.target.closest("input,select,button,.grip"))return;openEditor(k,"task",false)};
   const c=document.createElement("input"); c.type="checkbox"; c.checked=k.done;
-  c.onchange=()=>{k.done=c.checked;save();render()};
+  c.onchange=()=>{setDone(k,c.checked);save();render()};
   const b=document.createElement("div"); b.className="body";
   const s=document.createElement("div"); s.className="txt"; s.textContent=k.text; b.append(s);
   const pr=document.createElement("select"); pr.className="pri"; pr.title="Priority";
@@ -890,7 +896,7 @@ function completeDay(){
   reps.forEach(k=>{
     const s=k.start!=null?fit(k.dur,k.start):null;
     if(s!=null)busy.push({s,e:s+k.dur});
-    {const nt={id:uid(),text:k.text,done:false,start:s,dur:k.dur,p:k.p,c:0,rep:true};nd.tasks.push(nt);placeByPriority(nd.tasks,nt)}
+    {const nt={id:uid(),text:k.text,done:false,start:s,dur:k.dur,p:k.p,c:0,rep:true,ts:k.ts,dt:null,ta:k.ta};nd.tasks.push(nt);placeByPriority(nd.tasks,nt)}
   });
   const ids=new Set(mv.map(k=>k.id));
   d.tasks=d.tasks.filter(k=>!ids.has(k.id));
@@ -1126,6 +1132,33 @@ function startDrag(e,k,kind,srcEl){
   grip.addEventListener("pointermove",move); grip.addEventListener("pointerup",up); grip.addEventListener("pointercancel",up);
 }
 
+/* ---------- task timeline helpers ---------- */
+function setDone(k,v){k.done=!!v; if(v){if(!k.dt)k.dt=Date.now()}else k.dt=null}
+// Tasks made before timestamps existed: assume they were created at the start of the first day they appear on (carry-overs keep their id).
+function backfillTs(){
+  const first={};
+  Object.keys(state.days).sort().forEach(day=>state.days[day].tasks.forEach(k=>{if(!(k.id in first))first[k.id]=day}));
+  Object.entries(state.days).forEach(([day,d])=>d.tasks.forEach(k=>{if(!k.ts){k.ts=parseKey(first[k.id]||day).getTime();k.ta=true}}));
+}
+function daysOn(k){return Object.keys(state.days).filter(day=>state.days[day].tasks.some(z=>z.id===k.id)).sort()}
+function spanTxt(ms){
+  const m=Math.max(0,Math.round(ms/6e4));
+  if(m<1)return "under a minute"; if(m<60)return m+" min";
+  const h=Math.floor(m/60); if(h<48)return h+"h"+(m%60?" "+(m%60)+"m":"");
+  const d=Math.floor(h/24); return d+" day"+(d>1?"s":"")+(h%24?" "+(h%24)+"h":"");
+}
+const stampTxt=t=>new Date(t).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+function timelineHTML(k){
+  if(!k.ts)return "";
+  const end=k.done&&k.dt?k.dt:Date.now(), days=daysOn(k), ev=[];
+  ev.push(`<li><b>Created</b> ${k.ta?"≈ "+esc(dayLabel(keyOf(new Date(k.ts))))+" <small>(first seen)</small>":esc(stampTxt(k.ts))}</li>`);
+  if(days.length>1)ev.push(`<li><b>On your list ${days.length} days</b> <small>${days.slice(-6).map(d=>esc(dayLabel(d))).join(" · ")}${days.length>6?" …":""}</small></li>`);
+  else if(k.c>0)ev.push(`<li><b>Carried over ${k.c}×</b></li>`);
+  if(k.done)ev.push(`<li class="end"><b>Completed</b> ${k.dt?esc(stampTxt(k.dt)):"<small>(time not recorded)</small>"}</li>`);
+  else ev.push(`<li class="end live"><b>Still running</b> <small>now</small></li>`);
+  const run=k.done&&!k.dt?"":`<div class="tlsum">${k.done?"Took":"Running for"} <b>${spanTxt(end-k.ts)}</b></div>`;
+  return `<label>Timeline</label><ul class="tl">${ev.join("")}</ul>${run}`;
+}
 /* ---------- editor dialog ---------- */
 function closeEditor(){$("modal").classList.remove("open");$("dlg").innerHTML="";$("dlg").style.cssText=""}
 function openEditor(k,kind,isNew){
@@ -1134,9 +1167,10 @@ function openEditor(k,kind,isNew){
   for(let m=0;m<TOTAL;m+=15)startOpts+=`<option value="${m}">${fmt(m)}</option>`;
   dlg.innerHTML=`
     <h3><span class="tag ${e?"e":"t"}">${e?"Event":"Task"}</span> ${isNew?"New event":(e?"Edit event":"Edit task")}</h3>
-    ${e?`<label>Title</label><input type="text" id="etitle" maxlength="80" placeholder="e.g. Team meeting, Lunch">`:`<div class="txt">${esc(k.text)}</div>`}
+    <label>${e?"Title":"Task name"}</label><input type="text" id="etitle" maxlength="${e?80:200}" placeholder="${e?"e.g. Team meeting, Lunch":"What needs doing?"}">
     <div class="r"><div><label>Start</label><select id="est">${startOpts}</select></div>
     <div><label>Duration</label><select id="edu"></select></div></div>
+    ${e?"":timelineHTML(k)}
     <div class="row">
       ${!e?`<button id="edone"></button>`:""}
       ${!e?(k.rep?`<button id="erep">⏹ Stop repeating</button>`:`<button id="erep" class="primary">✓ Done &amp; repeat tomorrow</button>`):""}
@@ -1152,12 +1186,12 @@ function openEditor(k,kind,isNew){
     du.innerHTML=h; du.value=String(Math.min(sel,max)); if(!du.value)du.value=du.options[du.options.length-1].value;
   }
   fillDur(k.dur||DEF); st.onchange=()=>fillDur(+du.value);
-  if(e)$("etitle").value=k.title||"";
+  $("etitle").value=e?(k.title||""):k.text;
   if(!e){
     const d=$("edone"); d.textContent=k.done?"☐ Mark not done":"✓ Mark done";
-    d.onclick=()=>{k.done=!k.done;save();render();closeEditor()};
+    d.onclick=()=>{setDone(k,!k.done);save();render();closeEditor()};
     $("erep").onclick=()=>{
-      if(k.rep){k.rep=false}else{k.rep=true;k.done=true}
+      if(k.rep){k.rep=false}else{k.rep=true;setDone(k,true)}
       save();render();closeEditor();
     };
     const u=$("eun"); if(u)u.onclick=()=>{k.start=null;save();render();closeEditor()};
@@ -1170,12 +1204,15 @@ function openEditor(k,kind,isNew){
       const t=$("etitle").value.trim(); if(!t){$("etitle").focus();return}
       k.title=t;
       if(isNew)state.events.push(k);
+    }else{
+      const t=$("etitle").value.trim(); if(!t){$("etitle").focus();return}
+      k.text=t;
     }
     k.start=st.value===""?null:+st.value; k.dur=+du.value;
     save();render();closeEditor();
   };
   $("modal").classList.add("open");
-  if(e)$("etitle").focus();
+  if(e||isNew)$("etitle").focus();
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 $("modal").onclick=ev=>{if(ev.target.id==="modal")closeEditor()};
@@ -1187,7 +1224,7 @@ $("f").onsubmit=e=>{
   const v=$("t").value.trim();
   if(!v||state.tasks.length>=MAX)return;
   const pvl=$("np").value;
-  {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:pvl===""?null:+pvl};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
+  {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:pvl===""?null:+pvl,ts:Date.now(),dt:null};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
   $("t").value=""; msg(""); save(); render(); $("t").focus();
 };
 $("refresh").onclick=()=>{
@@ -1238,7 +1275,7 @@ function normT(a){return a.slice(0,MAX).map(k=>{
   let s=Number.isFinite(k.start)?k.start:(Number.isInteger(k.slot)?k.slot*30:null); // v1/v2 migration
   s=s==null?null:clampStart(s);
   const d=Math.max(15,Math.min(TOTAL-(s||0),Number(k.dur)||DEF));
-  return {id:k.id||uid(),text:String(k.text||""),done:!!k.done,start:s,dur:d,p:Number.isInteger(k.p)&&k.p>=0&&k.p<=3?k.p:null,c:Number.isInteger(k.c)&&k.c>0?k.c:0,rep:!!k.rep};
+  return {id:k.id||uid(),text:String(k.text||""),done:!!k.done,start:s,dur:d,p:Number.isInteger(k.p)&&k.p>=0&&k.p<=3?k.p:null,c:Number.isInteger(k.c)&&k.c>0?k.c:0,rep:!!k.rep,ts:Number.isFinite(k.ts)?k.ts:null,dt:Number.isFinite(k.dt)?k.dt:null,ta:!!k.ta};
 })}
 function normE(a){return (a||[]).map(k=>{const s=clampStart(k.start)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60))}})}
 const normP=a=>Array.from({length:POMOS},(_,i)=>Array.isArray(a)&&!!a[i]);
@@ -1263,7 +1300,7 @@ function load(raw){
       const srt=o=>Object.values(o).forEach(d=>{d.tasks=d.tasks.map((k,i)=>({k,i})).sort((a,b)=>pv(a.k)-pv(b.k)||a.i-b.i).map(o=>o.k)});
       srt(days); if(undo)srt(undo.days);
     }
-    state.days=days; state.cur=cur; state.undo=undo;
+    state.days=days; state.cur=cur; state.undo=undo; backfillTs();
     state.ptimer=s.ptimer&&s.ptimer.paused&&Number.isFinite(s.ptimer.left)?{paused:true,left:Math.max(0,Math.min(POMO_MS,s.ptimer.left))}:(s.ptimer&&Number.isFinite(s.ptimer.end)?{end:s.ptimer.end}:null);
   }catch(e){}
 }
