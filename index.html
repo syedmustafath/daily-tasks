@@ -1164,7 +1164,13 @@ function setDone(k,v){k.done=!!v; if(v){if(!k.dt)k.dt=Date.now()}else k.dt=null}
 function backfillTs(){
   const first={};
   Object.keys(state.days).sort().forEach(day=>state.days[day].tasks.forEach(k=>{if(!(k.id in first))first[k.id]=day}));
-  Object.entries(state.days).forEach(([day,d])=>d.tasks.forEach(k=>{if(!k.ts){k.ts=parseKey(first[k.id]||day).getTime();k.ta=true}}));
+  // A task first seen on a future day (e.g. tomorrow's repeat copy) can't have been created in the future: cap at "now".
+  const now=Date.now(); let changed=false;
+  Object.entries(state.days).forEach(([day,d])=>d.tasks.forEach(k=>{
+    if(!k.ts){k.ts=Math.min(parseKey(first[k.id]||day).getTime(),now);k.ta=true;changed=true}
+    else if(k.ts>now){k.ts=now;k.ta=true;changed=true} // repairs values saved by the earlier version
+  }));
+  return changed;
 }
 function daysOn(k){return Object.keys(state.days).filter(day=>state.days[day].tasks.some(z=>z.id===k.id)).sort()}
 function spanTxt(ms){
@@ -1325,7 +1331,7 @@ function load(raw){
       const srt=o=>Object.values(o).forEach(d=>{d.tasks=d.tasks.map((k,i)=>({k,i})).sort((a,b)=>pv(a.k)-pv(b.k)||a.i-b.i).map(o=>o.k)});
       srt(days); if(undo)srt(undo.days);
     }
-    state.days=days; state.cur=cur; state.undo=undo; backfillTs();
+    state.days=days; state.cur=cur; state.undo=undo; if(backfillTs())setTimeout(save,0);
     state.ptimer=s.ptimer&&s.ptimer.paused&&Number.isFinite(s.ptimer.left)?{paused:true,left:Math.max(0,Math.min(POMO_MS,s.ptimer.left))}:(s.ptimer&&Number.isFinite(s.ptimer.end)?{end:s.ptimer.end}:null);
   }catch(e){}
 }
