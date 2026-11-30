@@ -28,6 +28,13 @@ When signed in, the planner is three panels side by side: **Tasks / Calendar / A
 
 Re-run `supabase/schema.sql` once after updating to create the `assignments` table.
 
+## Progress and gamification
+A strip under the header shows today's **goal ring** (tasks done of tasks planned), your **level** and XP, your **streak** and your **badges**. Click any of them for the full Progress screen: how XP is earned, the streak rules, all badges, and **partner progress** with milestones per brand (5 🌱, 10 🥉, 25 🥈, 50 🥇, 100 💎).
+- XP: 10 per task (+10 for P0, +6 P1, +3 P2, +1 P3), +5 for finishing a carried-over task, +5 per pomodoro, +20 for clearing every task on a day with 3 or more.
+- Streak: a day counts with a finished task or pomodoro. One missed day per week (Sun to Sat) is forgiven, and Fri and Sat with nothing planned never break it.
+- XP is only ever added: un-ticking or deleting a task doesn't remove it, and ticking again doesn't pay twice. Past work is credited the first time you open the app after this update.
+- It all lives in your own planner data (no extra database tables) and syncs with it.
+
 ## Permanent task record and export
 Everything that happens to a task is appended to the `task_events` table in Supabase: created, completed, reopened, renamed, re-prioritised, tagged with a brand, scheduled or unscheduled, repeat on/off, carried over, deleted, plus pomodoros per day. Assigned tasks are logged by database triggers, so even deleted ones stay on record. Rows can't be edited or deleted. Events are queued on the device first and sent when online.
 

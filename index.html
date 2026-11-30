@@ -174,6 +174,28 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .btag{display:inline-block;font-weight:600;color:var(--acc);background:var(--accbg);border-radius:6px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bhint{font-size:12.5px;color:var(--mute);margin-top:4px;min-height:18px}
 .prow.br .pl{width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:10px 16px;margin-bottom:12px}
+.game button{border:0;background:none;padding:0;display:flex;align-items:center;gap:8px;border-radius:12px;color:var(--ink);font-weight:600;font-size:14px}
+.game button:hover:not(:disabled){background:none;opacity:.8}
+.gring{position:relative;width:44px;height:44px;flex:none}
+.gring svg{width:44px;height:44px;transform:rotate(-90deg);display:block}
+.gring .tr{stroke:var(--track)}.gring .pr{stroke:var(--acc);transition:stroke-dashoffset .5s}
+.gring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums}
+.gring.full .pr{stroke:#16a34a}
+.gring.pulse{animation:gpulse .7s ease 2}
+@keyframes gpulse{50%{transform:scale(1.18)}}
+.glvl{flex-direction:column;align-items:flex-start!important;gap:3px!important;min-width:150px}
+.gxp{display:block;width:150px;max-width:100%;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.gxp i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g1),var(--g2));transition:width .5s}
+.glvl small{font-size:11.5px;color:var(--mute);font-weight:500}
+.gchip{background:var(--soft)!important;padding:6px 12px!important;border-radius:999px!important;font-variant-numeric:tabular-nums}
+#gtoast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;z-index:300;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .25s,transform .25s;max-width:90vw;text-align:center}
+#gtoast.on{opacity:1;transform:translate(-50%,0)}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+.bdg{border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px}
+.bdg b{display:block;font-size:13.5px}.bdg span{color:var(--mute);font-size:12px}.bdg i{font-style:normal;font-size:20px;display:block}
+.bdg.lock{opacity:.45;filter:grayscale(1)}
+.xpl{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--mute)}
 .msg{margin-top:10px;font-size:14px;color:var(--mute);min-height:20px}
 .cal{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
 .calhead{display:flex;justify-content:space-between;align-items:center;padding:10px 12px}
@@ -248,7 +270,7 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
   @page{margin:12mm}
   body{background:var(--card)}
   .wrap{max-width:none;padding:0}
-  .bar,.pomo,.count,.datenav button,.calhead,.calfoot,section,#modal,.msg{display:none!important}
+  .bar,.game,#gtoast,.pomo,.count,.datenav button,.calhead,.calfoot,section,#modal,.msg{display:none!important}
   header{margin-bottom:8px}
   .cols{display:block}
   .cal{box-shadow:none;border:1px solid #94a3b8;border-radius:0;max-width:none;break-inside:avoid}
@@ -337,6 +359,13 @@ body.locked .wrap{display:none}
     </div>
   </header>
   <div class="bar"><i id="bar"></i></div>
+  <div class="game" id="game">
+    <button id="gring" class="gring" title="Today's goal"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="tr" cx="22" cy="22" r="18" fill="none" stroke-width="5"/><circle class="pr" id="gpr" cx="22" cy="22" r="18" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1"/></svg><b id="gringt">–</b></button>
+    <button id="glvl" class="glvl" title="Your level"><span id="gl">Lv 1 · Rookie</span><span class="gxp"><i id="gxpb"></i></span><small id="gxpt"></small></button>
+    <button id="gstreak" class="gchip" title="Streak"></button>
+    <button id="gbadge" class="gchip" title="Badges"></button>
+  </div>
+  <div id="gtoast" role="status" aria-live="polite"></div>
   <div class="pomo"><h2>Pomodoros</h2><button class="pplay" id="pplay"></button><button id="ppause" class="ppause" hidden></button><span class="ptime" id="ptime" hidden></span><div id="pomo"></div><span class="pcount" id="pcount"></span></div>
   <div id="stats"></div>
   <nav class="tabs" role="tablist"><button role="tab" data-tab="tasks" id="tabT"></button><button role="tab" data-tab="cal" id="tabC"></button><button role="tab" data-tab="asg" id="tabA" hidden></button></nav>
@@ -397,7 +426,7 @@ const nextWorkday=k=>{let n=addDays(k,1);while(isWeekend(n))n=addDays(n,1);retur
 const dayLabel=k=>parseKey(k).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
 const emptyDay=()=>({tasks:[],events:[],pomo:Array(POMOS).fill(false)});
 const getDay=k=>state.days[k]||(state.days[k]=emptyDay());
-const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null,brands:[]}; // brands: names you added beyond the starting list in brands.js
+const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null,brands:[],game:null}; // brands: names you added beyond the starting list in brands.js
 Object.defineProperties(state,{ // current-day shortcuts (non-enumerable, so not serialized)
   tasks:{get(){return getDay(state.cur).tasks},set(v){getDay(state.cur).tasks=v}},
   events:{get(){return getDay(state.cur).events},set(v){getDay(state.cur).events=v}},
@@ -407,7 +436,7 @@ const snap=()=>({days:clone(state.days),cur:state.cur});
 function serialize(){
   const days={};
   for(const [k,v] of Object.entries(state.days)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)) days[k]=v;
-  return {v:5,days,cur:state.cur,ptimer:state.ptimer,undo:state.undo,brands:state.brands};
+  return {v:5,days,cur:state.cur,ptimer:state.ptimer,undo:state.undo,brands:state.brands,game:state.game};
 }
 const pv=k=>k.p==null?9:k.p;
 // Put a task after the last task of equal-or-higher priority (used for new tasks / priority changes).
@@ -765,10 +794,117 @@ function asgInit(){
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)asgLoad()});
 }
 function save(){
+  gameUpdate(); // award XP and badges first so they are included in what gets saved
   try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}
   ledDiff();
   sbPush();
 }
+/* ---------- gamification: goal ring, XP and levels, streak with a rest day, badges, brand progress ----------
+   Everything here is derived from the days you already save. state.game only remembers what has been awarded, so
+   un-ticking or deleting a task never takes XP away and ticking it again never pays twice. */
+const LEVELS=["Rookie","Hustler","Closer","Operator","Strategist","Maestro","Mentor","Visionary","Legend","Icon"];
+const lvlXp=L=>50*L*(L-1); // XP needed to reach level L
+const lvlOf=xp=>Math.max(1,Math.floor((1+Math.sqrt(1+xp/12.5))/2));
+const PXP=[10,6,3,1]; // priority bonus P0..P3
+const taskXp=k=>10+(k.p!=null?PXP[k.p]||0:0)+((k.c||0)>0?5:0); // +5 for finishing something carried over
+const BADGES=[
+  {id:"first",ic:"🌟",n:"First step",d:"Complete your first task"},
+  {id:"ten",ic:"✅",n:"Getting going",d:"Complete 10 tasks"},
+  {id:"hundred",ic:"💯",n:"Centurion",d:"Complete 100 tasks"},
+  {id:"streak3",ic:"🔥",n:"On a roll",d:"Reach a 3-day streak"},
+  {id:"streak7",ic:"⚡",n:"Week warrior",d:"Reach a 7-day streak"},
+  {id:"streak30",ic:"🏔️",n:"Unstoppable",d:"Reach a 30-day streak"},
+  {id:"perfect",ic:"🧹",n:"Clean sweep",d:"Finish every task on a day (3 or more)"},
+  {id:"pomo8",ic:"🎯",n:"Focus master",d:"Complete 8 pomodoros in a day"},
+  {id:"carried5",ic:"↪️",n:"Back on track",d:"Finish 5 carried-over tasks"},
+  {id:"brand10",ic:"🤝",n:"Partner champion",d:"Complete 10 tasks for one brand"},
+  {id:"brands5",ic:"🗂️",n:"Portfolio builder",d:"Do work for 5 different brands"}
+];
+const MILESTONES=[[5,"🌱"],[10,"🥉"],[25,"🥈"],[50,"🥇"],[100,"💎"]];
+function normGame(g){
+  if(!g||typeof g!=="object")return null;
+  const o=x=>x&&typeof x==="object"&&!Array.isArray(x)?x:{};
+  return {tasks:o(g.tasks),pomo:o(g.pomo),perfect:o(g.perfect),badges:o(g.badges)};
+}
+const gameXp=g=>Object.values(g.tasks).reduce((a,t)=>a+(t.x||0),0)+5*Object.values(g.pomo).reduce((a,n)=>a+(+n||0),0)+20*Object.keys(g.perfect).length;
+const weekStart=k=>addDays(k,-parseKey(k).getDay()); // weeks run Sunday to Saturday
+// Streak: days with a finished task or pomodoro. Fri/Sat with nothing planned and today (not over yet) never break it,
+// and one missed day per week is forgiven (your rest day).
+function streakRun(){
+  const today=keyOf(new Date()), keys=Object.keys(state.days).sort(); if(!keys.length)return {cur:0,best:0,restUsed:false};
+  let cur=0,best=0,restWeek=null;
+  for(let k=keys[0];k<=today;k=addDays(k,1)){
+    const d=state.days[k], hit=d&&(d.tasks.some(t=>t.done)||d.pomo.some(Boolean));
+    if(hit){cur++;if(cur>best)best=cur}
+    else if(k===today||(isWeekend(k)&&!(d&&d.tasks.length)))continue;
+    else if(cur>0&&restWeek!==weekStart(k))restWeek=weekStart(k);
+    else cur=0;
+  }
+  return {cur,best,restUsed:restWeek===weekStart(today)};
+}
+function brandCounts(){
+  const seen=new Map(),last={};
+  for(const [day,d] of Object.entries(state.days))d.tasks.forEach(t=>{if(t.done&&t.b){seen.set(t.id,t.b);if(!last[t.b]||day>last[t.b])last[t.b]=day}});
+  const c={}; seen.forEach(b=>{c[b]=(c[b]||0)+1}); return {c,last};
+}
+let gToastT=null;
+function gToast(t){const e=$("gtoast");if(!e)return;e.textContent=t;e.classList.add("on");clearTimeout(gToastT);gToastT=setTimeout(()=>e.classList.remove("on"),3800)}
+// Awards anything new. silent=true on first run / loads: credit past work without announcing it.
+function gameUpdate(silent){
+  const first=!state.game; if(first)state.game={tasks:{},pomo:{},perfect:{},badges:{}};
+  const g=state.game, quiet=silent||first, before=gameXp(g), lvBefore=lvlOf(before), today=keyOf(new Date());
+  let perfectNow=false;
+  for(const [day,d] of Object.entries(state.days)){
+    d.tasks.forEach(k=>{if(k.done&&!g.tasks[k.id])g.tasks[k.id]={x:taskXp(k),c:(k.c||0)>0?1:0}});
+    const n=d.pomo.filter(Boolean).length; if(n>(g.pomo[day]||0))g.pomo[day]=n;
+    if(day<=today&&d.tasks.length>=3&&d.tasks.every(t=>t.done)&&!g.perfect[day]){g.perfect[day]=1;if(day===state.cur)perfectNow=true}
+  }
+  const xp=gameXp(g), sr=streakRun(), bc=brandCounts().c, tasksDone=Object.keys(g.tasks).length;
+  const carried=Object.values(g.tasks).filter(t=>t.c).length, brandsDone=Object.keys(bc).length;
+  const ok={first:tasksDone>=1,ten:tasksDone>=10,hundred:tasksDone>=100,streak3:sr.best>=3,streak7:sr.best>=7,streak30:sr.best>=30,
+    perfect:Object.keys(g.perfect).length>0,pomo8:Object.values(g.pomo).some(n=>n>=8),carried5:carried>=5,
+    brand10:Object.values(bc).some(n=>n>=10),brands5:brandsDone>=5};
+  const fresh=BADGES.filter(b=>ok[b.id]&&!g.badges[b.id]);
+  fresh.forEach(b=>{g.badges[b.id]=first?1:Date.now()}); // 1 = earned before tracking, so no date is shown
+  if(!quiet){
+    const msgs=[]; if(xp>before)msgs.push("+"+(xp-before)+" XP");
+    if(perfectNow)msgs.unshift("🎉 Day cleared! Bonus +20 XP");
+    if(lvlOf(xp)>lvBefore)msgs.push("⬆ Level "+lvlOf(xp)+" · "+LEVELS[Math.min(lvlOf(xp),10)-1]);
+    fresh.forEach(b=>msgs.push("🏅 "+b.n));
+    if(msgs.length)gToast(msgs.join("  ·  "));
+    if(perfectNow){const r=$("gring");if(r){r.classList.remove("pulse");void r.offsetWidth;r.classList.add("pulse")}}
+  }
+  return xp!==before||fresh.length>0||first;
+}
+function renderGame(){
+  if(!$("gring"))return;
+  const g=state.game||{tasks:{},pomo:{},perfect:{},badges:{}}, t=state.tasks, done=t.filter(k=>k.done).length, tot=t.length;
+  $("gpr").style.strokeDashoffset=113.1*(1-(tot?done/tot:0)); $("gringt").textContent=tot?done+"/"+tot:"–";
+  $("gring").classList.toggle("full",tot>0&&done===tot); $("gring").title=tot?"Today's goal: "+done+" of "+tot+" tasks done":"Add tasks to set today's goal";
+  const xp=gameXp(g), L=lvlOf(xp), a=lvlXp(L), b=lvlXp(L+1);
+  $("gl").textContent="Lv "+L+" · "+LEVELS[Math.min(L,10)-1]; $("gxpb").style.width=Math.min(100,(xp-a)/(b-a)*100)+"%"; $("gxpt").textContent=xp+" / "+b+" XP";
+  const sr=streakRun(); $("gstreak").textContent="🔥 "+sr.cur; $("gstreak").title=sr.cur+"-day streak (best "+sr.best+"). Rest day this week: "+(sr.restUsed?"used":"available");
+  $("gbadge").textContent="🏅 "+Object.keys(g.badges).length+"/"+BADGES.length; $("gbadge").title="Badges";
+}
+function openProgress(){
+  const g=state.game||{tasks:{},pomo:{},perfect:{},badges:{}}, xp=gameXp(g), L=lvlOf(xp), a=lvlXp(L), b=lvlXp(L+1), sr=streakRun(), bcn=brandCounts();
+  const dlg=$("dlg"); dlg.style.maxWidth="560px"; dlg.style.maxHeight="90vh"; dlg.style.overflow="auto";
+  const brands=Object.entries(bcn.c).sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0])).slice(0,12);
+  const ago=day=>{const n=Math.round((parseKey(keyOf(new Date()))-parseKey(day))/864e5);return n<=0?"today":n===1?"yesterday":n+" days ago"};
+  dlg.innerHTML=`<h3>Your progress</h3>
+    <div class="prow"><div style="font-size:26px">⭐</div><div style="flex:1"><b>Level ${L} · ${LEVELS[Math.min(L,10)-1]}</b><div class="gxp" style="width:100%;margin:5px 0 3px"><i style="width:${Math.min(100,(xp-a)/(b-a)*100)}%"></i></div><small style="color:var(--mute)">${xp} XP · ${b-xp} to level ${L+1}</small></div></div>
+    <ul class="xpl"><li>Task done: 10 XP, plus P0 +10, P1 +6, P2 +3, P3 +1</li><li>Finishing a carried-over task: +5</li><li>Each pomodoro: +5</li><li>Clearing every task on a day (3 or more): +20</li></ul>
+    <h2 style="margin:16px 0 6px">Streak</h2>
+    <div>🔥 <b>${sr.cur}</b> day${sr.cur===1?"":"s"} now · best <b>${sr.best}</b>. <span style="color:var(--mute)">One missed day a week is forgiven. Rest day this week: ${sr.restUsed?"used":"available"}. Fri and Sat don't count against you.</span></div>
+    <h2 style="margin:16px 0 4px">Badges · ${Object.keys(g.badges).length}/${BADGES.length}</h2>
+    <div class="bgrid">${BADGES.map(x=>{const t=g.badges[x.id];return `<div class="bdg${t?"":" lock"}"><i>${x.ic}</i><b>${esc(x.n)}</b><span>${esc(x.d)}${t>1000?" · "+new Date(t).toLocaleDateString(undefined,{day:"numeric",month:"short"}):""}</span></div>`}).join("")}</div>
+    <h2 style="margin:16px 0 6px">Partner progress</h2>
+    ${brands.length?brands.map(([n,c])=>{const nxt=MILESTONES.find(m=>c<m[0]),tier=[...MILESTONES].reverse().find(m=>c>=m[0]),lo=nxt?(MILESTONES[MILESTONES.indexOf(nxt)-1]||[0])[0]:0;
+      return `<div class="prow br"><div class="pl" title="${esc(n)}">#${esc(n)}</div><div class="pt"><i style="width:${nxt?(c-lo)/(nxt[0]-lo)*100:100}%"></i></div><div class="pv" style="width:auto;min-width:120px">${tier?tier[1]+" ":""}${c} done${nxt?" · next "+nxt[1]+" at "+nxt[0]:" · max"}<br><small style="color:var(--mute)">last ${ago(bcn.last[n])}</small></div></div>`}).join(""):'<div class="snote">Tag tasks with a brand and finish them to build partner progress. Milestones: 5 🌱, 10 🥉, 25 🥈, 50 🥇, 100 💎.</div>'}
+    <div class="row"><button class="primary" id="gclose">Close</button></div>`;
+  $("modal").classList.add("open"); $("gclose").onclick=closeEditor;
+}
+["gring","glvl","gstreak","gbadge"].forEach(id=>{$(id).onclick=openProgress});
 /* ---------- permanent task ledger ----------
    Every task created, completed, reopened, renamed, re-prioritised, tagged, scheduled, carried over or deleted is appended to
    the task_events table in Supabase (append-only: nothing can edit or delete it). Admins export it from Settings -> Export data.
@@ -1268,6 +1404,7 @@ function renderTabs(){
 $("tabT").onclick=()=>setTab("tasks"); $("tabC").onclick=()=>setTab("cal"); $("tabA").onclick=()=>setTab("asg");
 function render(){
   const t=state.tasks, list=$("list");
+  renderGame();
   $("n").textContent=t.length;
   $("bar").style.width=(t.length/MAX*100)+"%";
   const full=t.length>=MAX;
@@ -1542,7 +1679,7 @@ function load(raw){
       const srt=o=>Object.values(o).forEach(d=>{d.tasks=d.tasks.map((k,i)=>({k,i})).sort((a,b)=>pv(a.k)-pv(b.k)||a.i-b.i).map(o=>o.k)});
       srt(days); if(undo)srt(undo.days);
     }
-    state.days=days; state.cur=cur; state.undo=undo; state.brands=Array.isArray(s.brands)?[...new Set(s.brands.map(normBrand).filter(Boolean))].slice(0,1000):[]; fillBrandList(); if(backfillTs())setTimeout(save,0);
+    state.days=days; state.cur=cur; state.undo=undo; state.game=normGame(s.game); state.brands=Array.isArray(s.brands)?[...new Set(s.brands.map(normBrand).filter(Boolean))].slice(0,1000):[]; fillBrandList(); if(backfillTs())setTimeout(save,0);
     state.ptimer=s.ptimer&&s.ptimer.paused&&Number.isFinite(s.ptimer.left)?{paused:true,left:Math.max(0,Math.min(POMO_MS,s.ptimer.left))}:(s.ptimer&&Number.isFinite(s.ptimer.end)?{end:s.ptimer.end}:null);
   }catch(e){}
 }
@@ -1554,6 +1691,7 @@ function start(){
   try{for(const k of keys){const r=localStorage.getItem(k); if(r){load(r);break}}}catch(e){}
   fillBrandList();
   ledRebase();
+  gameUpdate(true);
   render();
   scrollToNow();
   sbLoad();
