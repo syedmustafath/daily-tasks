@@ -28,6 +28,11 @@ When signed in, the planner is three panels side by side: **Tasks / Calendar / A
 
 Re-run `supabase/schema.sql` once after updating to create the `assignments` table.
 
+## Permanent task record and export
+Everything that happens to a task is appended to the `task_events` table in Supabase: created, completed, reopened, renamed, re-prioritised, tagged with a brand, scheduled or unscheduled, repeat on/off, carried over, deleted, plus pomodoros per day. Assigned tasks are logged by database triggers, so even deleted ones stay on record. Rows can't be edited or deleted. Events are queued on the device first and sent when online.
+
+Admins: **⚙ Settings → Export data** downloads either a **task summary** (one row per task: status, brand, priority, hours to complete, times carried over, edits, duration and more) or the **full event history**, optionally limited by date. Re-run `supabase/schema.sql` to enable it. Tasks that existed before this was added are recorded the next time their owner opens the app.
+
 ## Brand / partner tags
 Tag a task with a brand in its edit dialog (click the task).
 The dropdown starts with the names in `brands.js` (282 from your spreadsheet). Type a name that isn't there and it is added to your list automatically (matching is case-insensitive, so "shikho" picks "Shikho").

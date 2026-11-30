@@ -328,6 +328,7 @@ body.locked .wrap{display:none}
           <div class="macct" id="macct" hidden></div>
           <button class="mi" id="teambtn" hidden>👥 Team</button>
           <button class="mi" id="phonebtn" hidden>📱 My WhatsApp number</button>
+          <button class="mi" id="exportbtn" hidden>📤 Export data</button>
           <button class="mi" id="statsbtn">📊 Stats</button>
           <div class="mi mth"><span>Theme</span><div class="themes" role="group" aria-label="Theme"><button data-t="light" title="Light" aria-label="Light theme"></button><button data-t="dark" title="Dark" aria-label="Dark theme"></button><button data-t="mono" title="Mono" aria-label="Mono theme"></button></div></div>
           <button class="mi warn" id="outbtn" hidden>Sign out</button>
@@ -467,7 +468,7 @@ async function sbLoad(){
     const r=await sbFetch("/rest/v1/planner?user_id=eq."+sess.user.id+"&select=data");
     if(!r.ok)throw new Error(r.status);
     const rows=await r.json();
-    if(rows.length&&rows[0].data){load(JSON.stringify(rows[0].data));try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}render()}
+    if(rows.length&&rows[0].data){load(JSON.stringify(rows[0].data));try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}ledRebase();render()}
     sbReady=true; $("sync").textContent="☁ synced";
     if(!rows.length)sbPush(); // first run: upload what's in localStorage
   }catch(e){$("sync").textContent="⚠ offline (local only)"}
@@ -765,7 +766,132 @@ function asgInit(){
 }
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}
+  ledDiff();
   sbPush();
+}
+/* ---------- permanent task ledger ----------
+   Every task created, completed, reopened, renamed, re-prioritised, tagged, scheduled, carried over or deleted is appended to
+   the task_events table in Supabase (append-only: nothing can edit or delete it). Admins export it from Settings -> Export data.
+   Events are queued on this device first, so nothing is lost while offline. */
+let led=null, ledTimer=null, ledBusy=false;
+const LKEY=()=>"velocity.ledger."+sess.user.id;
+const ledOn=()=>SB_ON&&sess&&sess.profile&&sess.profile.approved;
+const ledSave=()=>{try{localStorage.setItem(LKEY(),JSON.stringify(led))}catch(e){}};
+function ledIndex(){
+  const idx={},pom={};
+  for(const [day,d] of Object.entries(state.days)){
+    d.tasks.forEach(k=>{idx[k.id]={day,text:k.text,done:!!k.done,p:k.p==null?null:k.p,b:k.b||null,start:k.start==null?null:k.start,dur:k.dur,rep:!!k.rep,c:k.c||0,ts:k.ts||null,dt:k.dt||null,ta:!!k.ta}});
+    const n=d.pomo.filter(Boolean).length; if(n)pom[day]=n;
+  }
+  return {idx,pom};
+}
+const evId=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():uid()+uid()+Date.now().toString(36);
+function ledEmit(ev,id,e,opt={}){
+  const snap={text:e.text,p:e.p,b:e.b,start:e.start,dur:e.dur,rep:e.rep,c:e.c,day:e.day,done:e.done,...(opt.extra||{})};
+  led.q.push({eid:opt.eid||evId(),at:new Date(opt.at||Date.now()).toISOString(),user_id:sess.user.id,kind:"personal",task_id:id,event:ev,snap});
+}
+// created / completed use ids that are the same on every device, so two devices can never double-record them
+function ledEmitKnown(id,e,imported){
+  const x=imported?{extra:{imported:true,approx:!!e.ta}}:{};
+  ledEmit("created",id,e,{eid:"created-"+id,at:e.ts||Date.now(),...x});
+  if(e.done)ledEmit("completed",id,e,{eid:"completed-"+id+"-"+(e.dt||0),at:e.dt||e.ts||Date.now(),...x});
+}
+function ledEnsure(){if(!led){try{led=JSON.parse(localStorage.getItem(LKEY())||"null")}catch(e){led=null}} if(!led)led={idx:{},del:[],q:[],pom:{}}; return led}
+// After loading state from storage or the server: record anything not yet seen, without treating differences as edits.
+function ledRebase(){
+  if(!ledOn())return; ledEnsure();
+  const {idx,pom}=ledIndex();
+  for(const id in idx)if(!led.idx[id])ledEmitKnown(id,idx[id],true);
+  led.idx=idx; led.pom=pom; ledSave(); ledFlush();
+}
+function ledDiff(){
+  if(!ledOn())return; ledEnsure();
+  const {idx,pom}=ledIndex(), prev=led.idx, now=Date.now();
+  for(const id in idx){
+    const n=idx[id], o=prev[id];
+    if(!o){
+      if(led.del.includes(id)){ledEmit("restored",id,n);led.del=led.del.filter(z=>z!==id)}
+      else ledEmitKnown(id,n,false);
+      continue;
+    }
+    if(n.done!==o.done)ledEmit(n.done?"completed":"reopened",id,n,n.done?{eid:"completed-"+id+"-"+(n.dt||now),at:n.dt||now}:{});
+    if(n.text!==o.text)ledEmit("renamed",id,n,{extra:{from:o.text}});
+    if(n.p!==o.p)ledEmit("priority_changed",id,n,{extra:{from:o.p}});
+    if(n.b!==o.b)ledEmit("brand_changed",id,n,{extra:{from:o.b}});
+    if(n.start!==o.start)ledEmit(n.start==null?"unscheduled":"scheduled",id,n,{extra:{from:o.start}});
+    if(n.dur!==o.dur)ledEmit("duration_changed",id,n,{extra:{from:o.dur}});
+    if(n.rep!==o.rep)ledEmit(n.rep?"repeat_on":"repeat_off",id,n);
+    if(n.c>o.c)ledEmit("carried",id,n,{extra:{from_day:o.day,to_day:n.day}});
+  }
+  for(const id in prev)if(!idx[id]){ledEmit("deleted",id,prev[id]);if(!led.del.includes(id))led.del.push(id)}
+  for(const day of new Set([...Object.keys(pom),...Object.keys(led.pom)])){
+    const a=pom[day]||0, b=led.pom[day]||0;
+    if(a!==b)led.q.push({eid:evId(),at:new Date(now).toISOString(),user_id:sess.user.id,kind:"day",task_id:"day:"+day,event:"pomodoros",snap:{day,count:a,prev:b}});
+  }
+  led.idx=idx; led.pom=pom; ledSave(); ledFlush();
+}
+function ledFlush(delay){
+  clearTimeout(ledTimer);
+  ledTimer=setTimeout(async()=>{
+    if(ledBusy||!ledOn()||!led||!led.q.length)return; ledBusy=true;
+    const batch=led.q.slice(0,200), post=b=>sbFetch("/rest/v1/task_events?on_conflict=eid",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(b)});
+    try{
+      const r=await post(batch);
+      if(r.ok){led.q.splice(0,batch.length)}
+      else if(r.status>=400&&r.status<500&&![401,404,429].includes(r.status)){ // one bad event must not block the rest: send them one by one, drop the rejected
+        for(const e of batch){try{const x=await post([e]); if(x.ok||(x.status>=400&&x.status<500&&![401,404,429].includes(x.status)))led.q.splice(led.q.indexOf(e),1)}catch(_){break}}
+      }else throw new Error(r.status);
+      ledSave(); ledBusy=false; if(led.q.length)ledFlush(1000);
+    }catch(e){ledBusy=false; ledFlush(300000)} // offline or table missing: keep the queue and retry in 5 minutes
+  },delay==null?1500:delay);
+}
+addEventListener("online",()=>ledFlush(500));
+/* ---- admin: export ---- */
+const csvCell=v=>{v=v==null?"":(typeof v==="object"?JSON.stringify(v):String(v));return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function downloadCsv(name,head,rows){
+  const csv="﻿"+[head.map(csvCell).join(",")].concat(rows.map(r=>r.map(csvCell).join(","))).join("\r\n");
+  const l=document.createElement("a"); l.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); l.download=name; l.click(); setTimeout(()=>URL.revokeObjectURL(l.href),3000);
+}
+async function pageAll(path,opts,prog){
+  const rows=[];
+  for(let off=0;;off+=1000){
+    const r=await sbFetch(path+(path.includes("?")?"&":"?")+"limit=1000&offset="+off,opts);
+    if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error(r.status===404||j.code==="PGRST205"||j.code==="PGRST202"?"Run the latest supabase/schema.sql first.":(j.message||"Server error "+r.status));throw e}
+    const part=await r.json(); rows.push(...part); if(prog)prog(rows.length); if(part.length<1000)break;
+  }
+  return rows;
+}
+function openExport(){
+  const dlg=$("dlg"); dlg.style.maxWidth="460px";
+  dlg.innerHTML=`<h3>Export task data</h3><p class="msg" id="xinfo" style="margin:0 0 6px">Checking the record…</p>
+    <div class="r"><div><label>From (optional)</label><input type="date" id="xf"></div><div><label>To (optional)</label><input type="date" id="xt"></div></div>
+    <div class="msg" id="xm"></div>
+    <div class="row"><button id="xs" class="primary">⬇ Task summary (CSV)</button></div>
+    <div class="row" style="margin-top:8px"><button id="xe">⬇ Full event history (CSV)</button></div>
+    <p class="msg" style="font-size:12.5px">Summary: one row per task with its status, brand, priority, time to complete, times carried over and more (filtered by the date the task was created). Event history: every change ever made, with time and who made it. Both include assigned tasks.</p>
+    <div class="row"><button id="xc">Close</button></div>`;
+  $("modal").classList.add("open"); $("xc").onclick=closeEditor;
+  (async()=>{
+    try{
+      const r=await sbFetch("/rest/v1/task_events?select=at&order=at.asc",{headers:{Prefer:"count=exact",Range:"0-0"}});
+      if(!r.ok)throw new Error(r.status);
+      const n=(r.headers.get("content-range")||"").split("/")[1], first=(await r.json())[0];
+      $("xinfo").textContent=first?n+" events recorded since "+new Date(first.at).toLocaleDateString()+".":"Nothing recorded yet. Events appear as people use the app.";
+    }catch(e){$("xinfo").textContent="Run the latest supabase/schema.sql to enable the permanent record."}
+  })();
+  const range=()=>{const f=$("xf").value,t=$("xt").value;return {from:f?new Date(f+"T00:00:00").toISOString():null,to:t?new Date(new Date(t+"T00:00:00").getTime()+864e5).toISOString():null}};
+  const run=async(btn,fn)=>{btn.disabled=true;try{await fn();$("xm").textContent="Downloaded."}catch(e){$("xm").textContent=e.message}btn.disabled=false};
+  $("xs").onclick=()=>run($("xs"),async()=>{
+    const {from,to}=range(), rows=await pageAll("/rest/v1/rpc/export_task_summary",{method:"POST",body:JSON.stringify({p_from:from,p_to:to})},n=>{$("xm").textContent="Fetching… "+n});
+    downloadCsv("velocity-task-summary-"+todayKey()+".csv",["Type","Task ID","Owner","Assigned by","Task","Brand","Priority","Status","Created","Completed","Hours to complete","Deleted","Due","Times carried over","Times reopened","Edits","On calendar","Duration (min)","Repeating","Last activity"],
+      rows.map(r=>[r.kind,r.task_id,r.owner_email,r.assigned_by_email,r.task,r.brand,r.priority==null?"":"P"+r.priority,r.status,r.created_at,r.completed_at,r.hours_to_complete,r.deleted_at,r.due,r.carried_count,r.reopened_count,r.edit_count,r.scheduled?"yes":"no",r.duration_min,r.repeating?"yes":"no",r.last_event_at]));
+  });
+  $("xe").onclick=()=>run($("xe"),async()=>{
+    const {from,to}=range(); let q="/rest/v1/task_events?select=*&order=id.asc"+(from?"&at=gte."+encodeURIComponent(from):"")+(to?"&at=lt."+encodeURIComponent(to):"");
+    const rows=await pageAll(q,{},n=>{$("xm").textContent="Fetching… "+n});
+    downloadCsv("velocity-task-events-"+todayKey()+".csv",["Time","Recorded at","Type","Event","Task ID","User","Task","Brand","Priority","Done","Day","Details"],
+      rows.map(r=>{const s=r.snap||{};return [r.at,r.recorded_at,r.kind,r.event,r.task_id,r.user_email,s.text||s.title,s.b||s.brand,s.p==null?"":"P"+s.p,s.done,s.day,r.snap]}));
+  });
 }
 function msg(s){$("msg").textContent=s}
 
@@ -1427,6 +1553,7 @@ function start(){
   const keys=[KEY]; if(!SB_ON||(sess&&sess.profile&&sess.profile.role==="admin"))keys.push("today15.v4","today15.v3","today15.v2","today15.v1"); // old single-user data goes to the admin
   try{for(const k of keys){const r=localStorage.getItem(k); if(r){load(r);break}}}catch(e){}
   fillBrandList();
+  ledRebase();
   render();
   scrollToNow();
   sbLoad();
@@ -1445,7 +1572,7 @@ async function gate(){
   if(!sess.profile||!sess.profile.approved){showPending(sess.profile?"":"Can't reach the server right now.");return}
   KEY="today15.v4."+sess.user.id;
   $("macct").hidden=false; $("macct").innerHTML="Signed in as<br><b>"+esc(sess.user.email)+"</b>"+(sess.profile.role==="admin"?" · Admin":""); $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut; $("phonebtn").hidden=false; $("phonebtn").onclick=openMyPhone;
-  if(sess.profile.role==="admin"){$("teambtn").hidden=false;$("teambtn").onclick=openTeam;pendingCount()}
+  if(sess.profile.role==="admin"){$("teambtn").hidden=false;$("teambtn").onclick=openTeam;pendingCount();$("exportbtn").hidden=false;$("exportbtn").onclick=openExport}
   start();
   asgInit();
 }
