@@ -215,6 +215,8 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .dlg .r{display:flex;gap:8px}
 .dlg .r>*{flex:1}
 .dlg h3.dh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dacts{display:flex;gap:8px;flex:none}
+.dlg .row:empty{display:none}
 .dchk{width:34px;height:34px;border-radius:50%;padding:0;flex:none;font-size:18px;line-height:1;border:2px solid var(--line2);color:var(--mute);background:var(--card)}
 .dchk:hover:not(:disabled){border-color:var(--acc);color:var(--acc);background:var(--accbg)}
 .dchk.on,.dchk.on:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--onacc)}
@@ -1170,13 +1172,12 @@ function openEditor(k,kind,isNew){
   let startOpts=e?"":'<option value="">Not scheduled</option>';
   for(let m=0;m<TOTAL;m+=15)startOpts+=`<option value="${m}">${fmt(m)}</option>`;
   dlg.innerHTML=`
-    <h3 class="dh"><span><span class="tag ${e?"e":"t"}">${e?"Event":"Task"}</span>${isNew?" New event":""}</span>${e?"":'<button type="button" id="edone" class="dchk"></button>'}</h3>
+    <h3 class="dh"><span><span class="tag ${e?"e":"t"}">${e?"Event":"Task"}</span>${isNew?" New event":""}</span>${e?"":'<span class="dacts"><button type="button" id="erep" class="dchk"></button><button type="button" id="edone" class="dchk"></button></span>'}</h3>
     <label>${e?"Title":"Task name"}</label><input type="text" id="etitle" maxlength="${e?80:200}" placeholder="${e?"e.g. Team meeting, Lunch":"What needs doing?"}">
     <div class="r"><div><label>Start</label><select id="est">${startOpts}</select></div>
     <div><label>Duration</label><select id="edu"></select></div></div>
     ${e?"":timelineHTML(k)}
     <div class="row">
-      ${!e?(k.rep?`<button id="erep">⏹ Stop repeating</button>`:`<button id="erep" class="primary">✓ Done &amp; repeat tomorrow</button>`):""}
       ${!e&&k.start!=null?`<button id="eun">Unschedule</button>`:""}
       ${e&&!isNew?`<button id="edel" class="warn">Delete</button>`:""}
     </div>
@@ -1193,7 +1194,8 @@ function openEditor(k,kind,isNew){
   if(!e){
     const d=$("edone"); d.textContent="✓"; d.classList.toggle("on",!!k.done); d.title=d.ariaLabel=k.done?"Mark not done":"Mark done";
     d.onclick=()=>{setDone(k,!k.done);save();render();closeEditor()};
-    $("erep").onclick=()=>{
+    const rp=$("erep"); rp.textContent="↻"; rp.classList.toggle("on",!!k.rep); rp.title=rp.ariaLabel=k.rep?"Repeats daily. Click to stop repeating":"Done & repeat tomorrow";
+    rp.onclick=()=>{
       if(k.rep){k.rep=false}else{k.rep=true;setDone(k,true)}
       save();render();closeEditor();
     };
