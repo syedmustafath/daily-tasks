@@ -142,7 +142,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .sec{margin-bottom:10px}
 #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;min-height:60px;border-radius:12px}
 #list.over{outline:2px dashed var(--acc);outline-offset:4px}
-.task{display:flex;align-items:flex-start;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 10px;box-shadow:var(--shadow)}
+.task{display:flex;align-items:flex-start;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 8px;box-shadow:var(--shadow)}
 .task{cursor:pointer}
 .task:hover{border-color:var(--hov)}
 .task.done .txt{text-decoration:line-through;color:var(--mute)}
@@ -167,7 +167,11 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .actions button{flex:1}
 .warn{color:var(--warn)}
 .brandin{width:100%;margin:-6px 0 14px;padding:8px 12px!important;font-size:14px!important}
-.btag{display:inline-block;margin:6px 6px 0 0;font-size:12px;font-weight:600;color:var(--acc);background:var(--accbg);border-radius:6px;padding:2px 7px;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}
+.meta>*{margin:0!important;font-size:11px!important;line-height:1.5}
+.meta select.pri,.meta .carry,.meta .time,.meta .btag{padding:1px 6px}
+.meta select.pri:not([data-p=""]){width:32px;padding:1px 0;text-align:center;text-align-last:center}
+.btag{display:inline-block;font-weight:600;color:var(--acc);background:var(--accbg);border-radius:6px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bhint{font-size:12.5px;color:var(--mute);margin-top:4px;min-height:18px}
 .prow.br .pl{width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg{margin-top:10px;font-size:14px;color:var(--mute);min-height:20px}
@@ -727,11 +731,11 @@ function card(k,cls){
   pr.innerHTML='<option value="">Priority</option><option value="0">P0</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option>';
   pr.value=k.p==null?"":String(k.p); pr.dataset.p=pr.value;
   pr.onchange=()=>{k.p=pr.value===""?null:+pr.value;placeByPriority(state.tasks,k);save();render()};
-  b.append(pr);
-  if(k.b){const bt=document.createElement("span"); bt.className="btag"; bt.textContent="#"+k.b; b.append(bt)}
-  if(k.rep){const rp=document.createElement("span"); rp.className="carry rep"; rp.textContent="↻ repeats daily"; b.append(rp)}
-  if(k.c>0){const cr=document.createElement("span"); cr.className="carry"; cr.textContent="↪ carried "+(k.c>1?"×"+k.c:"over"); b.append(cr)}
-  if(k.start!=null){const t=document.createElement("span"); t.className="time"; t.textContent="🕒 "+rng(k); b.append(t)}
+  const meta=document.createElement("div"); meta.className="meta"; meta.append(pr); b.append(meta); // all chips share one compact, wrapping row
+  if(k.b){const bt=document.createElement("span"); bt.className="btag"; bt.textContent="#"+k.b; bt.title="#"+k.b; meta.append(bt)}
+  if(k.rep){const rp=document.createElement("span"); rp.className="carry rep"; rp.textContent="↻"; rp.title="Repeats daily"; meta.append(rp)}
+  if(k.c>0){const cr=document.createElement("span"); cr.className="carry"; cr.textContent="↪"+(k.c>1?" ×"+k.c:""); cr.title="Carried over "+(k.c>1?k.c+" times":"from a previous day"); meta.append(cr)}
+  if(k.start!=null){const t=document.createElement("span"); t.className="time"; t.textContent="🕒 "+rng(k); meta.append(t)}
   const x=document.createElement("button"); x.className="x"; x.textContent="×"; x.title="Remove";
   x.onclick=()=>{state.tasks=state.tasks.filter(z=>z.id!==k.id);save();render()};
   d.append(g,c,b,x); return d;
