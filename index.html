@@ -253,6 +253,14 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
   #pt li:before{content:"☐ "}
   #pt li.d{color:#64748b;text-decoration:line-through}
 }
+.menuwrap{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 8px);z-index:60;min-width:230px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,.22);padding:6px;display:flex;flex-direction:column;gap:2px}
+.menu[hidden],.macct[hidden],.mi[hidden]{display:none}
+.macct{padding:8px 10px 10px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);margin-bottom:4px;overflow-wrap:anywhere}
+.macct b{color:var(--ink);font-weight:600}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:9px;font-weight:500;font-size:14px}
+.mth{cursor:default}
+#menubtn.dot::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-left:6px;vertical-align:1px}
 .sbtn{padding:3px 10px;font-size:13px;font-weight:600;border-radius:999px}
 #stats{display:none}
 body.statsview #stats{display:block}
@@ -307,8 +315,14 @@ body.locked .wrap{display:none}
   <header>
     <div><h1><img class="logo" src="icons/icon-192.png" srcset="icons/icon-192.png 1x, icons/icon-512.png 3x" alt="Velocity" width="52" height="52"></h1><div class="datenav" id="date"></div></div>
     <div class="hr">
-      <div style="display:flex;align-items:center;gap:12px"><button class="sbtn" id="teambtn" hidden>👥 Team</button><button class="sbtn" id="outbtn" hidden>Sign out</button><button class="sbtn" id="statsbtn">📊 Stats</button>
-      <div class="themes" role="group" aria-label="Theme"><button data-t="light" title="Light" aria-label="Light theme"></button><button data-t="dark" title="Dark" aria-label="Dark theme"></button><button data-t="mono" title="Mono" aria-label="Mono theme"></button></div></div>
+      <div class="menuwrap"><button class="sbtn" id="menubtn" aria-haspopup="true" aria-expanded="false" aria-controls="menu">⚙ Settings</button>
+        <div class="menu" id="menu" hidden>
+          <div class="macct" id="macct" hidden></div>
+          <button class="mi" id="teambtn" hidden>👥 Team</button>
+          <button class="mi" id="statsbtn">📊 Stats</button>
+          <div class="mi mth"><span>Theme</span><div class="themes" role="group" aria-label="Theme"><button data-t="light" title="Light" aria-label="Light theme"></button><button data-t="dark" title="Dark" aria-label="Dark theme"></button><button data-t="mono" title="Mono" aria-label="Mono theme"></button></div></div>
+          <button class="mi warn" id="outbtn" hidden>Sign out</button>
+        </div></div>
       <div class="count"><span id="n">0</span><small> / 15</small></div>
     </div>
   </header>
@@ -532,7 +546,7 @@ async function openTeam(){
 async function pendingCount(){
   try{
     const r=await sbFetch("/rest/v1/profiles?approved=eq.false&select=id"); if(!r.ok)return;
-    const n=(await r.json()).length; $("teambtn").textContent=n?"👥 Team ("+n+")":"👥 Team";
+    const n=(await r.json()).length; $("teambtn").textContent=n?"👥 Team ("+n+")":"👥 Team"; $("menubtn").classList.toggle("dot",n>0);
   }catch(e){}
 }
 /* ---------- assigned tasks (no limit; unlike your personal 15) ---------- */
@@ -1035,6 +1049,12 @@ function renderStats(){
   box.innerHTML=h; bind();
   function bind(){box.querySelectorAll(".srange button").forEach(b=>b.onclick=()=>{srange=+b.dataset.r;renderStats()})}
 }
+/* ---------- settings menu ---------- */
+function setMenu(open){$("menu").hidden=!open;$("menubtn").setAttribute("aria-expanded",open)}
+$("menubtn").onclick=ev=>{ev.stopPropagation();setMenu($("menu").hidden)};
+$("menu").onclick=ev=>{if(ev.target.closest("button.mi"))setMenu(false)};
+document.addEventListener("click",ev=>{if(!ev.target.closest(".menuwrap"))setMenu(false)});
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!$("menu").hidden){setMenu(false);$("menubtn").focus()}});
 $("statsbtn").onclick=()=>setView(view==="stats"?"plan":"stats");
 
 /* ---------- mobile tabs (Tasks / Calendar) ---------- */
@@ -1332,7 +1352,7 @@ async function gate(){
   } // otherwise offline: fall back to the cached profile
   if(!sess.profile||!sess.profile.approved){showPending(sess.profile?"":"Can't reach the server right now.");return}
   KEY="today15.v4."+sess.user.id;
-  $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut;
+  $("macct").hidden=false; $("macct").innerHTML="Signed in as<br><b>"+esc(sess.user.email)+"</b>"+(sess.profile.role==="admin"?" · Admin":""); $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut;
   if(sess.profile.role==="admin"){$("teambtn").hidden=false;$("teambtn").onclick=openTeam;pendingCount()}
   start();
   asgInit();
