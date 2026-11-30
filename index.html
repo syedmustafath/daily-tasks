@@ -111,9 +111,9 @@ body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1
 .rscroll{overflow-x:auto}
 .rfilt{display:flex;gap:8px;flex-wrap:wrap}.rfilt select{width:auto!important;padding:6px 10px;font-size:14px}
 @media(min-width:761px){ /* desktop: calendar stays in view and scrolls on its own */
-  body.hasasg .asg{position:sticky;top:12px;max-height:max(380px,calc(100vh - 260px))}
-  .cal{position:sticky;top:12px;display:flex;flex-direction:column;max-height:max(380px,calc(100vh - 260px))}
-  .calscroll{overflow-y:auto;flex:1;min-height:0}
+  body.hasasg .asg{position:sticky;top:12px;max-height:max(780px,calc(100vh - 24px))}
+  .cal{position:sticky;top:12px;display:flex;flex-direction:column;max-height:max(780px,calc(100vh - 24px))}
+  .calscroll{overflow-y:auto;flex:1;min-height:480px}
 }
 @media(max-width:760px){
   .cols{grid-template-columns:minmax(0,1fr)}
