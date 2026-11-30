@@ -152,3 +152,17 @@ begin
 end $$;
 drop trigger if exists assignment_guard on public.assignments;
 create trigger assignment_guard before update on public.assignments for each row execute function public.assignment_guard();
+
+-- ---------- WhatsApp numbers ----------
+-- Teammates see each other's number (needed to message them). Digits only, with country code.
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles drop constraint if exists profiles_phone_check;
+alter table public.profiles add constraint profiles_phone_check check (phone is null or phone ~ '^[1-9][0-9]{7,14}$');
+
+-- People set their own number through this function, so they can't touch their role or approval.
+create or replace function public.set_my_phone(p text) returns void
+  language sql security definer set search_path = public as
+  $$ update public.profiles set phone = nullif(p, '') where id = auth.uid() $$;
+revoke all on function public.set_my_phone(text) from public;
+grant execute on function public.set_my_phone(text) to authenticated;
+

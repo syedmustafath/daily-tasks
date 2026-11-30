@@ -98,6 +98,8 @@ body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1
 .ai .am{font-size:12.5px;color:var(--mute);margin-top:2px}
 .ai .an{font-size:13px;color:var(--mute);margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ai .ax{display:flex;gap:4px;flex:none}
+.ai .ax a.wabtn{padding:3px 8px;font-size:13px;border-radius:8px;border:1px solid var(--line);text-decoration:none;color:var(--ink);background:var(--card);line-height:1.4}
+.walink{flex:none;display:inline-block;background:#25d366;color:#fff!important;text-decoration:none;font-weight:600;font-size:13px;border-radius:9px;padding:6px 10px}
 .ai .ax button{padding:3px 8px;font-size:13px;border-radius:8px}
 .badge.o{background:#fde8e8;color:var(--warn)}.badge.d{background:var(--accbg);color:var(--acc)}
 .rsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}
@@ -327,6 +329,7 @@ body.locked .wrap{display:none}
         <div class="menu" id="menu" hidden>
           <div class="macct" id="macct" hidden></div>
           <button class="mi" id="teambtn" hidden>👥 Team</button>
+          <button class="mi" id="phonebtn" hidden>📱 My WhatsApp number</button>
           <button class="mi" id="statsbtn">📊 Stats</button>
           <div class="mi mth"><span>Theme</span><div class="themes" role="group" aria-label="Theme"><button data-t="light" title="Light" aria-label="Light theme"></button><button data-t="dark" title="Dark" aria-label="Dark theme"></button><button data-t="mono" title="Mono" aria-label="Mono theme"></button></div></div>
           <button class="mi warn" id="outbtn" hidden>Sign out</button>
@@ -529,13 +532,62 @@ async function signOut(){
   try{if(sess)await authCall("logout",{},sess.access_token)}catch(e){}
   sess=null; authSave(); location.reload();
 }
+/* ---- WhatsApp: phone numbers + message links ---- */
+async function fetchProfiles(filter,cols,order){
+  let r=await sbFetch("/rest/v1/profiles?"+filter+"select="+cols+",phone"+order);
+  if(!r.ok)r=await sbFetch("/rest/v1/profiles?"+filter+"select="+cols+order); // phone column not created yet: re-run schema.sql
+  return r;
+}
+const cleanPhone=v=>String(v||"").replace(/\D/g,"").replace(/^00/,"");
+const phoneOk=v=>/^[1-9][0-9]{7,14}$/.test(v);
+async function savePhone(id,raw){
+  const ph=cleanPhone(raw);
+  if(ph&&!phoneOk(ph))throw new Error("Use the full number with country code, digits only (for example 8801XXXXXXXXX).");
+  const r=id===sess.user.id?await sbFetch("/rest/v1/rpc/set_my_phone",{method:"POST",body:JSON.stringify({p:ph})})
+    :await sbFetch("/rest/v1/profiles?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({phone:ph||null})});
+  if(!r.ok)throw new Error("Couldn't save. Make sure you re-ran supabase/schema.sql.");
+  if(team[id])team[id].phone=ph||null;
+  return ph;
+}
+function openMyPhone(){
+  const dlg=$("dlg"); dlg.style.maxWidth="380px";
+  dlg.innerHTML=`<h3>My WhatsApp number</h3><p class="msg" style="margin:0 0 6px">Teammates use this to message you on WhatsApp when they assign you a task. They can see it, nobody outside the team can.</p>
+    <label>Number with country code, digits only</label><input type="text" id="phn" inputmode="tel" maxlength="20" placeholder="e.g. 8801XXXXXXXXX" autocomplete="tel">
+    <div class="msg" id="phm"></div><div class="row"><button id="phc">Cancel</button><button class="primary" id="phs">Save</button></div>`;
+  $("modal").classList.add("open");
+  const me=team[sess.user.id]; $("phn").value=me&&me.phone||""; $("phn").focus();
+  $("phc").onclick=closeEditor;
+  $("phs").onclick=async()=>{
+    $("phs").disabled=true; $("phm").textContent="Saving…";
+    try{await savePhone(sess.user.id,$("phn").value); closeEditor(); msg("WhatsApp number saved.")}
+    catch(e){$("phm").textContent=e.message; $("phs").disabled=false}
+  };
+}
+const appUrl=()=>location.origin+location.pathname.replace(/index\.html$/,"");
+function waHref(a){
+  const u=team[a.assigned_to], ph=u&&u.phone; if(!ph)return null;
+  const t=`Hi! ${short(a.assigned_by)} assigned you a task on Velocity:\n\n*${a.title}*`+(a.due?`\nDue: ${dayLabel(a.due)}`:"")+(a.notes?`\n\n${a.notes}`:"")+`\n\nOpen: ${appUrl()}`;
+  return "https://wa.me/"+ph+"?text="+encodeURIComponent(t);
+}
+function showSent(rows){
+  const me=sess.user.id, others=rows.filter(a=>a.assigned_to!==me);
+  if(!others.length){closeEditor();return}
+  const dlg=$("dlg"); dlg.style.maxWidth="440px";
+  dlg.innerHTML=`<h3>Task assigned ✓</h3><p class="msg" style="margin:0 0 8px">Tap to send each person a WhatsApp message. You press Send in WhatsApp yourself.</p><div id="wl"></div><div class="row"><button class="primary" id="wdone">Done</button></div>`;
+  others.forEach(a=>{
+    const d=document.createElement("div"), href=waHref(a); d.className="trow";
+    d.innerHTML=`<span class="who" title="${esc(fullName(a.assigned_to))}">${esc(fullName(a.assigned_to))}</span>`+(href?`<a class="walink" target="_blank" rel="noopener" href="${href}">💬 Send on WhatsApp</a>`:'<span class="badge p">No number saved</span>');
+    $("wl").append(d);
+  });
+  $("wdone").onclick=closeEditor;
+}
 /* ---- admin: Team screen ---- */
 async function openTeam(){
   const dlg=$("dlg"); dlg.style.maxWidth="520px";
   dlg.innerHTML='<h3>Team</h3><div class="msg">Loading…</div><div class="row"><button id="tclose">Close</button></div>';
   $("modal").classList.add("open"); $("tclose").onclick=()=>{closeEditor();pendingCount()};
   try{
-    const r=await sbFetch("/rest/v1/profiles?select=id,email,role,approved,created_at&order=created_at.asc");
+    const r=await fetchProfiles("","id,email,role,approved,created_at","&order=created_at.asc");
     if(!r.ok)throw new Error(r.status);
     const rows=(await r.json()).sort((a,b)=>(a.approved-b.approved)||0);
     const act=(id,b)=>sbFetch("/rest/v1/profiles?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(b)}).then(x=>{if(!x.ok)throw new Error(x.status);openTeam()}).catch(()=>{dlg.querySelector(".msg").textContent="Couldn't save that change."});
@@ -545,6 +597,10 @@ async function openTeam(){
       const me=u.id===sess.user.id, d=document.createElement("div"); d.className="trow";
       d.innerHTML=`<span class="who" title="${esc(u.email)}">${esc(u.email)}${me?" (you)":""}</span><span class="badge ${!u.approved?"p":u.role==="admin"?"a":""}">${!u.approved?"Pending":u.role==="admin"?"Admin":"Member"}</span>`;
       const btn=(t,cls,fn)=>{const b=document.createElement("button");b.textContent=t;if(cls)b.className=cls;b.onclick=fn;d.append(b)};
+      if(u.approved&&u.role!=="admin"&&!me)btn(u.phone?"📱 "+u.phone:"📱 Add number","",async()=>{
+        const v=prompt("WhatsApp number for "+u.email+" (country code, digits only). Leave empty to remove.",u.phone||""); if(v===null)return;
+        try{await savePhone(u.id,v);openTeam()}catch(e){alert(e.message)}
+      });
       if(!u.approved)btn("Approve","primary",()=>act(u.id,{approved:true}));
       else if(!me){
         btn(u.role==="admin"?"Remove admin":"Make admin","",()=>act(u.id,{role:u.role==="admin"?"member":"admin"}));
@@ -570,7 +626,7 @@ const isOverdue=a=>a.status!=="done"&&a.due&&a.due<todayKey();
 async function asgLoad(){
   if(!sess)return;
   try{
-    const tr=await sbFetch("/rest/v1/profiles?approved=eq.true&select=id,email,role&order=email.asc");
+    const tr=await fetchProfiles("approved=eq.true&","id,email,role","&order=email.asc");
     if(tr.ok)team=Object.fromEntries((await tr.json()).map(u=>[u.id,u]));
     const rows=[]; // page through so there is no 1000-row ceiling
     for(let off=0;;off+=1000){
@@ -601,7 +657,7 @@ function renderAsg(){
     const due=(a.due?" · Due "+dayLabel(a.due):"")+" · "+(a.status==="done"&&a.completed_at?"Done in "+spanTxt(new Date(a.completed_at)-new Date(a.created_at)):"Created "+stampTxt(new Date(a.created_at).getTime())+" · running "+spanTxt(Date.now()-new Date(a.created_at)));
     d.innerHTML=(asgSeg==="me"?`<button class="ack" aria-label="${a.status==="done"?"Mark not done":"Mark done"}">${a.status==="done"?"✓":""}</button>`:"")+
       `<div class="ab"><div class="at">${esc(a.title)}</div><div class="am" title="${esc(asgSeg==="me"?fullName(a.assigned_by):fullName(a.assigned_to))}">${esc(who)}${esc(due)} ${isOverdue(a)?'<span class="badge o">Overdue</span>':""}${asgSeg==="by"?` <span class="badge ${a.status==="done"?"d":""}">${a.status==="done"?"Done":"Open"}</span>`:""}</div>${a.notes?`<div class="an">${esc(a.notes)}</div>`:""}</div>`+
-      (asgSeg==="by"?'<div class="ax"><button class="ed" title="Edit">✎</button><button class="del warn" title="Delete">✕</button></div>':"");
+      (asgSeg==="by"?`<div class="ax">${a.assigned_to!==me&&waHref(a)?`<a class="wabtn" target="_blank" rel="noopener" href="${waHref(a)}" title="Send on WhatsApp">💬</a>`:""}<button class="ed" title="Edit">✎</button><button class="del warn" title="Delete">✕</button></div>`:"");
     const ck=d.querySelector(".ack"); if(ck)ck.onclick=()=>asgToggle(a);
     const ed=d.querySelector(".ed"); if(ed)ed.onclick=()=>openAssign(a);
     const dl=d.querySelector(".del"); if(dl)dl.onclick=()=>asgDelete(a);
@@ -646,17 +702,17 @@ function openAssign(a){
     if(!title){$("atitle").focus();return}
     const to=edit?[]:[...dlg.querySelectorAll("#apeople input:checked")].map(b=>b.value);
     if(!edit&&!to.length){m.textContent="Pick at least one person.";return}
-    $("asv").disabled=true; m.textContent="Saving…";
+    $("asv").disabled=true; m.textContent="Saving…"; let sentRows=null;
     try{
       if(edit){
         const r=await sbFetch("/rest/v1/assignments?id=eq."+a.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({title,notes,due})});
         if(!r.ok)throw new Error(r.status); Object.assign(a,{title,notes,due});
       }else{
         const r=await sbFetch("/rest/v1/assignments",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(to.map(id=>({title,notes,due,assigned_by:me,assigned_to:id})))});
-        if(!r.ok)throw new Error(r.status); asg.unshift(...await r.json());
+        if(!r.ok)throw new Error(r.status); const made=await r.json(); asg.unshift(...made); sentRows=made;
         msg("Assigned to "+to.length+(to.length===1?" person.":" people."));
       }
-      closeEditor(); renderAsg();
+      renderAsg(); if(sentRows)showSent(sentRows); else closeEditor();
     }catch(e){m.textContent="Couldn't save. Try again."; $("asv").disabled=false}
   };
 }
@@ -1393,7 +1449,7 @@ async function gate(){
   } // otherwise offline: fall back to the cached profile
   if(!sess.profile||!sess.profile.approved){showPending(sess.profile?"":"Can't reach the server right now.");return}
   KEY="today15.v4."+sess.user.id;
-  $("macct").hidden=false; $("macct").innerHTML="Signed in as<br><b>"+esc(sess.user.email)+"</b>"+(sess.profile.role==="admin"?" · Admin":""); $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut;
+  $("macct").hidden=false; $("macct").innerHTML="Signed in as<br><b>"+esc(sess.user.email)+"</b>"+(sess.profile.role==="admin"?" · Admin":""); $("outbtn").hidden=false; $("outbtn").title="Signed in as "+sess.user.email; $("outbtn").onclick=signOut; $("phonebtn").hidden=false; $("phonebtn").onclick=openMyPhone;
   if(sess.profile.role==="admin"){$("teambtn").hidden=false;$("teambtn").onclick=openTeam;pendingCount()}
   start();
   asgInit();

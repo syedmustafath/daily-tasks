@@ -24,6 +24,8 @@ When signed in, the planner is three panels side by side: **Tasks / Calendar / A
 - **To me** lists what others assigned you; tick the circle to mark it done. **By me** lists what you assigned, with edit and delete.
 - **📋 Report** shows completion rate, open and overdue counts, on-time rate and average time to finish, per person and per task, filterable by period, with a CSV download. Admins can report on everyone; other members see tasks they assigned or received.
 
+**WhatsApp:** each person saves their number once (⚙ Settings → My WhatsApp number, country code, digits only; an admin can also add numbers from the Team screen). After you assign a task, a dialog shows a green **Send on WhatsApp** button per person that opens WhatsApp with the message ready. A 💬 button on each "By me" task lets you send it again as a nudge. You press Send yourself; nothing is sent automatically. Teammates can see each other's numbers.
+
 Re-run `supabase/schema.sql` once after updating to create the `assignments` table.
 
 ## Brand / partner tags
