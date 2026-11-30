@@ -1234,7 +1234,7 @@ function openEditor(k,kind,isNew){
       ${e&&!isNew?`<button id="edel" class="warn">Delete</button>`:""}
     </div>
     <div class="row"><button id="ecan">Cancel</button><button id="esave" class="primary">Save</button></div>`;
-  const st=$("est"), du=$("edu");
+  const st=$("est"), du=$("edu"); let applyFlags=()=>{};
   st.value=k.start==null?"":String(k.start);
   function fillDur(sel){
     const max=TOTAL-(st.value===""?0:+st.value); let h="";
@@ -1248,13 +1248,17 @@ function openEditor(k,kind,isNew){
     eb.value=k.b||""; eb.oninput=hint;
   }
   if(!e){
-    const d=$("edone"); d.textContent="✓"; d.classList.toggle("on",!!k.done); d.title=d.ariaLabel=k.done?"Mark not done":"Mark done";
-    d.onclick=()=>{setDone(k,!k.done);save();render();closeEditor()};
-    const rp=$("erep"); rp.textContent="↻"; rp.classList.toggle("on",!!k.rep); rp.title=rp.ariaLabel=k.rep?"Repeats daily. Click to stop repeating":"Done & repeat tomorrow";
-    rp.onclick=()=>{
-      if(k.rep){k.rep=false}else{k.rep=true;setDone(k,true)}
-      save();render();closeEditor();
+    // Done and repeat only toggle here; nothing is applied until Save (Cancel discards them).
+    let pDone=!!k.done, pRep=!!k.rep;
+    const d=$("edone"), rp=$("erep"); d.textContent="✓"; rp.textContent="↻";
+    const paint=()=>{
+      d.classList.toggle("on",pDone); d.title=d.ariaLabel=pDone?"Done. Click to mark not done":"Mark done";
+      rp.classList.toggle("on",pRep); rp.title=rp.ariaLabel=pRep?"Repeats daily. Click to stop repeating":"Done & repeat tomorrow";
     };
+    paint();
+    d.onclick=()=>{pDone=!pDone;paint()};
+    rp.onclick=()=>{pRep=!pRep; if(pRep)pDone=true; paint()}; // repeating implies done, as before
+    applyFlags=()=>{if(pDone!==!!k.done)setDone(k,pDone); k.rep=pRep};
     const u=$("eun"); if(u)u.onclick=()=>{k.start=null;save();render();closeEditor()};
   }else{
     const dl=$("edel"); if(dl)dl.onclick=()=>{state.events=state.events.filter(z=>z.id!==k.id);save();render();closeEditor()};
@@ -1267,7 +1271,7 @@ function openEditor(k,kind,isNew){
       if(isNew)state.events.push(k);
     }else{
       const t=$("etitle").value.trim(); if(!t){$("etitle").focus();return}
-      k.text=t; k.b=useBrand($("ebrand").value);
+      k.text=t; k.b=useBrand($("ebrand").value); applyFlags();
     }
     k.start=st.value===""?null:+st.value; k.dur=+du.value;
     save();render();closeEditor();
