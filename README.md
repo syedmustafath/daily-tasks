@@ -26,6 +26,11 @@ When signed in, the planner is three panels side by side: **Tasks / Calendar / A
 
 Re-run `supabase/schema.sql` once after updating to create the `assignments` table.
 
+## Brand / partner tags
+Tag any task with a brand using the "# Brand / partner" box under the add-task field, or in the task's edit dialog.
+The dropdown starts with the names in `brands.js` (282 from your spreadsheet). Type a name that isn't there and it is added to your list automatically (matching is case-insensitive, so "shikho" picks "Shikho").
+Added names are saved with your planner. The Stats page has a **By brand** panel showing tasks done per brand.
+
 ## Google Calendar push
 The **📅 Push to Google Calendar** button (under the schedule) creates events for the day you're viewing:
 scheduled tasks and your events, coloured by priority. Pressing it again **updates** them (no duplicates),

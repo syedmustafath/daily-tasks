@@ -166,6 +166,10 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .actions{display:flex;gap:8px;margin-top:16px}
 .actions button{flex:1}
 .warn{color:var(--warn)}
+.brandin{width:100%;margin:-6px 0 14px;padding:8px 12px!important;font-size:14px!important}
+.btag{display:inline-block;margin:6px 6px 0 0;font-size:12px;font-weight:600;color:var(--acc);background:var(--accbg);border-radius:6px;padding:2px 7px;overflow-wrap:anywhere}
+.bhint{font-size:12.5px;color:var(--mute);margin-top:4px;min-height:18px}
+.prow.br .pl{width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg{margin-top:10px;font-size:14px;color:var(--mute);min-height:20px}
 .cal{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
 .calhead{display:flex;justify-content:space-between;align-items:center;padding:10px 12px}
@@ -337,6 +341,8 @@ body.locked .wrap{display:none}
         <select id="np" title="Priority"><option value="">Priority</option><option value="0">P0</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select>
         <button class="primary" id="add">Add</button>
       </form>
+      <input type="text" form="f" id="tb" class="brandin" list="brandlist" maxlength="80" placeholder="# Brand / partner (optional)" autocomplete="off">
+      <datalist id="brandlist"></datalist>
       <div class="sec"><h2>Tasks · drag the ⋮⋮ handle onto the calendar</h2></div>
       <div id="list"></div>
       <div class="actions">
@@ -367,6 +373,7 @@ body.locked .wrap{display:none}
 <div id="auth" hidden></div>
 <div id="modal"><div class="dlg" id="dlg"></div></div>
 <script src="config.js"></script>
+<script src="brands.js"></script>
 <script>
 let KEY="today15.v4"; const MAX=15, PPM=2, TOTAL=420, DEF=15; // minutes after 11:00; 2px per minute
 const POMOS=8;
@@ -386,7 +393,7 @@ const nextWorkday=k=>{let n=addDays(k,1);while(isWeekend(n))n=addDays(n,1);retur
 const dayLabel=k=>parseKey(k).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
 const emptyDay=()=>({tasks:[],events:[],pomo:Array(POMOS).fill(false)});
 const getDay=k=>state.days[k]||(state.days[k]=emptyDay());
-const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null};
+const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null,brands:[]}; // brands: names you added beyond the starting list in brands.js
 Object.defineProperties(state,{ // current-day shortcuts (non-enumerable, so not serialized)
   tasks:{get(){return getDay(state.cur).tasks},set(v){getDay(state.cur).tasks=v}},
   events:{get(){return getDay(state.cur).events},set(v){getDay(state.cur).events=v}},
@@ -396,7 +403,7 @@ const snap=()=>({days:clone(state.days),cur:state.cur});
 function serialize(){
   const days={};
   for(const [k,v] of Object.entries(state.days)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)) days[k]=v;
-  return {v:5,days,cur:state.cur,ptimer:state.ptimer,undo:state.undo};
+  return {v:5,days,cur:state.cur,ptimer:state.ptimer,undo:state.undo,brands:state.brands};
 }
 const pv=k=>k.p==null?9:k.p;
 // Put a task after the last task of equal-or-higher priority (used for new tasks / priority changes).
@@ -721,6 +728,7 @@ function card(k,cls){
   pr.value=k.p==null?"":String(k.p); pr.dataset.p=pr.value;
   pr.onchange=()=>{k.p=pr.value===""?null:+pr.value;placeByPriority(state.tasks,k);save();render()};
   b.append(pr);
+  if(k.b){const bt=document.createElement("span"); bt.className="btag"; bt.textContent="#"+k.b; b.append(bt)}
   if(k.rep){const rp=document.createElement("span"); rp.className="carry rep"; rp.textContent="↻ repeats daily"; b.append(rp)}
   if(k.c>0){const cr=document.createElement("span"); cr.className="carry"; cr.textContent="↪ carried "+(k.c>1?"×"+k.c:"over"); b.append(cr)}
   if(k.start!=null){const t=document.createElement("span"); t.className="time"; t.textContent="🕒 "+rng(k); b.append(t)}
@@ -764,7 +772,7 @@ function renderCal(){
     b.style.left=(o.lane*w)+"%"; b.style.width="calc("+w+"% - 2px)";
     const g=document.createElement("div"); g.className="grip"; g.textContent="⋮⋮";
     g.addEventListener("pointerdown",ev=>startDrag(ev,k,o.kind,b));
-    const tx=document.createElement("div"); tx.className="txt"; tx.textContent=e?k.title:(k.rep?"↻ ":"")+(k.p!=null?"P"+k.p+" · ":"")+k.text;
+    const tx=document.createElement("div"); tx.className="txt"; tx.textContent=e?k.title:(k.rep?"↻ ":"")+(k.p!=null?"P"+k.p+" · ":"")+k.text+(k.b?" #"+k.b:"");
     const sm=document.createElement("small"); sm.textContent=fmt(k.start);
     b.append(g,tx,sm); b.onclick=()=>openEditor(k,o.kind,false);
     tr.append(b);
@@ -916,7 +924,7 @@ function completeDay(){
   reps.forEach(k=>{
     const s=k.start!=null?fit(k.dur,k.start):null;
     if(s!=null)busy.push({s,e:s+k.dur});
-    {const nt={id:uid(),text:k.text,done:false,start:s,dur:k.dur,p:k.p,c:0,rep:true,ts:k.ts,dt:null,ta:k.ta};nd.tasks.push(nt);placeByPriority(nd.tasks,nt)}
+    {const nt={id:uid(),text:k.text,done:false,start:s,dur:k.dur,p:k.p,c:0,rep:true,ts:k.ts,dt:null,ta:k.ta,b:k.b};nd.tasks.push(nt);placeByPriority(nd.tasks,nt)}
   });
   const ids=new Set(mv.map(k=>k.id));
   d.tasks=d.tasks.filter(k=>!ids.has(k.id));
@@ -965,7 +973,7 @@ async function pushToGoogle(){
   if(!GCLIENT){msg("Google Calendar isn't set up yet. Add GOOGLE_CLIENT_ID to config.js (steps are in README.md).");return}
   const day=state.cur, tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const items=[
-    ...state.tasks.filter(k=>k.start!=null).map(k=>({id:k.id,title:(k.done?"✓ ":"")+(k.p!=null?"P"+k.p+" · ":"")+k.text,start:k.start,dur:k.dur,color:GCOLOR[k.p==null?9:k.p],kind:"Task"})),
+    ...state.tasks.filter(k=>k.start!=null).map(k=>({id:k.id,title:(k.done?"✓ ":"")+(k.p!=null?"P"+k.p+" · ":"")+k.text+(k.b?" #"+k.b:""),start:k.start,dur:k.dur,color:GCOLOR[k.p==null?9:k.p],kind:"Task"})),
     ...state.events.map(k=>({id:k.id,title:k.title,start:k.start,dur:k.dur,color:"5",kind:"Event"}))
   ];
   const store=gStore(), prev=store[day]||[], keep=new Set(items.map(i=>gid(day,i.id))), stale=prev.filter(g=>!keep.has(g));
@@ -1021,7 +1029,10 @@ function computeStats(){
   }
   const byP=[0,1,2,3,null].map(p=>{const g=all.filter(t=>(t.p==null?null:t.p)===p);return {p,total:g.length,done:g.filter(t=>t.done).length}});
   const n=srange===7?7:30, days=lastN(n).map(k=>{const d=state.days[k];return {k,total:d?d.tasks.length:0,done:d?d.tasks.filter(t=>t.done).length:0,pomo:d?d.pomo.filter(Boolean).length:0}});
-  return {all,done,pomos,active,carried,sched,streak,byP,days,from,today};
+  const uq=new Map(); all.forEach(t=>{const e=uq.get(t.id)||{b:"",done:false}; if(t.done)e.done=true; if(t.b)e.b=t.b; uq.set(t.id,e)});
+  const bm=new Map(); uq.forEach(e=>{const r=bm.get(e.b)||{b:e.b,total:0,done:0}; r.total++; if(e.done)r.done++; bm.set(e.b,r)});
+  const byB=[...bm.values()].filter(r=>r.b).sort((x,y)=>y.done-x.done||y.total-x.total||x.b.localeCompare(y.b)), untagged=(bm.get("")||{total:0}).total;
+  return {all,done,pomos,active,carried,sched,streak,byP,byB,untagged,days,from,today};
 }
 function renderStats(){
   const S=computeStats(), box=$("stats"), tot=S.all.length;
@@ -1045,6 +1056,7 @@ function renderStats(){
    `<div class="spanel"><h2>Tasks per day</h2><div class="chart">${S.days.map(d=>col({...d,pomo:0},15,"done",d.done+" of "+d.total+" done")).join("")}</div>${labs}<div class="legend"><span><i style="background:var(--acc)"></i>done</span><span><i style="background:var(--track)"></i>planned</span></div></div>`+
    `<div class="spanel"><h2>Pomodoros per day</h2><div class="chart">${S.days.map(d=>col(d,8,"pomo",d.pomo+" pomodoros")).join("")}</div>${labs}<div class="legend"><span><i style="background:var(--acc)"></i>completed (max 8)</span></div></div>`+
    `<div class="spanel"><h2>By priority</h2>${S.byP.map(r=>`<div class="prow"><div class="pl">${r.p==null?"No priority":"P"+r.p}</div><div class="pt"><i style="width:${r.total?r.done/r.total*100:0}%"></i></div><div class="pv">${r.done}/${r.total} · ${pct(r.done,r.total)}</div></div>`).join("")}</div>`+
+   `<div class="spanel"><h2>By brand</h2>${S.byB.length?S.byB.slice(0,15).map(r=>`<div class="prow br"><div class="pl" title="${esc(r.b)}">#${esc(r.b)}</div><div class="pt"><i style="width:${r.total?r.done/r.total*100:0}%"></i></div><div class="pv">${r.done}/${r.total} done</div></div>`).join("")+(S.byB.length>15?`<div class="snote">+ ${S.byB.length-15} more brands</div>`:"")+(S.untagged?`<div class="snote">${S.untagged} task${S.untagged>1?"s":""} without a brand</div>`:""):'<div class="snote">Tag tasks with a brand or partner to see your work broken down here.</div>'}</div>`+
    '</div><div class="snote">Stats are calculated from the days saved in this app. Unfinished tasks move forward when you press “Complete today”, so they count on the day they finally sit on.</div>';
   box.innerHTML=h; bind();
   function bind(){box.querySelectorAll(".srange button").forEach(b=>b.onclick=()=>{srange=+b.dataset.r;renderStats()})}
@@ -1158,6 +1170,15 @@ function startDrag(e,k,kind,srcEl){
   grip.addEventListener("pointermove",move); grip.addEventListener("pointerup",up); grip.addEventListener("pointercancel",up);
 }
 
+/* ---------- brand / partner tags ---------- */
+const normBrand=v=>typeof v==="string"?v.replace(/^#+/,"").replace(/\s+/g," ").trim().slice(0,80):"";
+function brandMap(){const m=new Map();[...(window.BRANDS||[]),...state.brands].forEach(b=>{const k=b.toLowerCase();if(!m.has(k))m.set(k,b)});return m}
+function resolveBrand(v){v=normBrand(v);if(!v)return {name:null,isNew:false};const hit=brandMap().get(v.toLowerCase());return hit?{name:hit,isNew:false}:{name:v,isNew:true}}
+function useBrand(v){const r=resolveBrand(v);if(r.isNew){state.brands.push(r.name);fillBrandList()}return r.name} // matches existing names case-insensitively, otherwise adds a new brand
+function fillBrandList(){
+  const dl=$("brandlist"); if(!dl)return; dl.innerHTML="";
+  [...brandMap().values()].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:"base"})).forEach(b=>{const o=document.createElement("option");o.value=b;dl.append(o)});
+}
 /* ---------- task timeline helpers ---------- */
 function setDone(k,v){k.done=!!v; if(v){if(!k.dt)k.dt=Date.now()}else k.dt=null}
 // Tasks made before timestamps existed: assume they were created at the start of the first day they appear on (carry-overs keep their id).
@@ -1200,6 +1221,7 @@ function openEditor(k,kind,isNew){
   dlg.innerHTML=`
     <h3 class="dh"><span><span class="tag ${e?"e":"t"}">${e?"Event":"Task"}</span>${isNew?" New event":""}</span>${e?"":'<span class="dacts"><button type="button" id="erep" class="dchk"></button><button type="button" id="edone" class="dchk"></button></span>'}</h3>
     <label>${e?"Title":"Task name"}</label><input type="text" id="etitle" maxlength="${e?80:200}" placeholder="${e?"e.g. Team meeting, Lunch":"What needs doing?"}">
+    ${e?"":'<label>Brand / partner</label><input type="text" id="ebrand" list="brandlist" maxlength="80" placeholder="# Type or choose a brand" autocomplete="off"><div class="bhint" id="ebhint"></div>'}
     <div class="r"><div><label>Start</label><select id="est">${startOpts}</select></div>
     <div><label>Duration</label><select id="edu"></select></div></div>
     ${e?"":timelineHTML(k)}
@@ -1217,6 +1239,10 @@ function openEditor(k,kind,isNew){
   }
   fillDur(k.dur||DEF); st.onchange=()=>fillDur(+du.value);
   $("etitle").value=e?(k.title||""):k.text;
+  if(!e){
+    const eb=$("ebrand"), hint=()=>{const r=resolveBrand(eb.value);$("ebhint").textContent=r.isNew?"New brand: it will be added to your list.":""};
+    eb.value=k.b||""; eb.oninput=hint;
+  }
   if(!e){
     const d=$("edone"); d.textContent="✓"; d.classList.toggle("on",!!k.done); d.title=d.ariaLabel=k.done?"Mark not done":"Mark done";
     d.onclick=()=>{setDone(k,!k.done);save();render();closeEditor()};
@@ -1237,7 +1263,7 @@ function openEditor(k,kind,isNew){
       if(isNew)state.events.push(k);
     }else{
       const t=$("etitle").value.trim(); if(!t){$("etitle").focus();return}
-      k.text=t;
+      k.text=t; k.b=useBrand($("ebrand").value);
     }
     k.start=st.value===""?null:+st.value; k.dur=+du.value;
     save();render();closeEditor();
@@ -1255,8 +1281,8 @@ $("f").onsubmit=e=>{
   const v=$("t").value.trim();
   if(!v||state.tasks.length>=MAX)return;
   const pvl=$("np").value;
-  {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:pvl===""?null:+pvl,ts:Date.now(),dt:null};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
-  $("t").value=""; msg(""); save(); render(); $("t").focus();
+  {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:pvl===""?null:+pvl,ts:Date.now(),dt:null,b:useBrand($("tb").value)};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
+  $("t").value=""; $("tb").value=""; msg(""); save(); render(); $("t").focus();
 };
 $("refresh").onclick=()=>{
   if(!state.tasks.length&&!state.events.length&&!state.pomo.some(Boolean))return;
@@ -1306,7 +1332,7 @@ function normT(a){return a.slice(0,MAX).map(k=>{
   let s=Number.isFinite(k.start)?k.start:(Number.isInteger(k.slot)?k.slot*30:null); // v1/v2 migration
   s=s==null?null:clampStart(s);
   const d=Math.max(15,Math.min(TOTAL-(s||0),Number(k.dur)||DEF));
-  return {id:k.id||uid(),text:String(k.text||""),done:!!k.done,start:s,dur:d,p:Number.isInteger(k.p)&&k.p>=0&&k.p<=3?k.p:null,c:Number.isInteger(k.c)&&k.c>0?k.c:0,rep:!!k.rep,ts:Number.isFinite(k.ts)?k.ts:null,dt:Number.isFinite(k.dt)?k.dt:null,ta:!!k.ta};
+  return {id:k.id||uid(),text:String(k.text||""),done:!!k.done,start:s,dur:d,p:Number.isInteger(k.p)&&k.p>=0&&k.p<=3?k.p:null,c:Number.isInteger(k.c)&&k.c>0?k.c:0,rep:!!k.rep,ts:Number.isFinite(k.ts)?k.ts:null,dt:Number.isFinite(k.dt)?k.dt:null,ta:!!k.ta,b:normBrand(k.b)||null};
 })}
 function normE(a){return (a||[]).map(k=>{const s=clampStart(k.start)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60))}})}
 const normP=a=>Array.from({length:POMOS},(_,i)=>Array.isArray(a)&&!!a[i]);
@@ -1331,7 +1357,7 @@ function load(raw){
       const srt=o=>Object.values(o).forEach(d=>{d.tasks=d.tasks.map((k,i)=>({k,i})).sort((a,b)=>pv(a.k)-pv(b.k)||a.i-b.i).map(o=>o.k)});
       srt(days); if(undo)srt(undo.days);
     }
-    state.days=days; state.cur=cur; state.undo=undo; if(backfillTs())setTimeout(save,0);
+    state.days=days; state.cur=cur; state.undo=undo; state.brands=Array.isArray(s.brands)?[...new Set(s.brands.map(normBrand).filter(Boolean))].slice(0,1000):[]; fillBrandList(); if(backfillTs())setTimeout(save,0);
     state.ptimer=s.ptimer&&s.ptimer.paused&&Number.isFinite(s.ptimer.left)?{paused:true,left:Math.max(0,Math.min(POMO_MS,s.ptimer.left))}:(s.ptimer&&Number.isFinite(s.ptimer.end)?{end:s.ptimer.end}:null);
   }catch(e){}
 }
@@ -1341,6 +1367,7 @@ function start(){
   document.body.classList.remove("locked"); $("auth").hidden=true;
   const keys=[KEY]; if(!SB_ON||(sess&&sess.profile&&sess.profile.role==="admin"))keys.push("today15.v4","today15.v3","today15.v2","today15.v1"); // old single-user data goes to the admin
   try{for(const k of keys){const r=localStorage.getItem(k); if(r){load(r);break}}}catch(e){}
+  fillBrandList();
   render();
   scrollToNow();
   sbLoad();
