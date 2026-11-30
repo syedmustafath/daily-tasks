@@ -119,7 +119,7 @@ body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1
 }
 @media(max-width:760px){
   .cols{grid-template-columns:minmax(0,1fr)}
-  form{flex-wrap:nowrap}#np{flex:none;width:auto}
+  form{flex-wrap:nowrap}
   .tabs{display:flex;gap:6px;position:sticky;top:0;z-index:20;background:var(--bg);padding:8px 0;margin:0 0 10px;border-bottom:1px solid var(--line)}
   .tabs button{flex:1;padding:10px 8px;font-weight:600;border-radius:999px;background:var(--card);color:var(--mute)}
   .tabs button.on,.tabs button.on:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--onacc)}
@@ -162,13 +162,11 @@ select.pri[data-p="0"]{color:var(--p0f);background:var(--p0b)}
 select.pri[data-p="1"]{color:var(--p1f);background:var(--p1b)}
 select.pri[data-p="2"]{color:var(--p2f);background:var(--p2b)}
 select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
-#np{padding:10px 8px;font-size:14px;font-weight:600}
 .ghost .pri{display:none}
 .empty{grid-column:1/-1;padding:28px;text-align:center;color:var(--mute);background:var(--soft);border:1px dashed var(--line2);border-radius:14px}
 .actions{display:flex;gap:8px;margin-top:16px}
 .actions button{flex:1}
 .warn{color:var(--warn)}
-.brandin{width:100%;margin:-6px 0 14px;padding:8px 12px!important;font-size:14px!important}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}
 .meta>*{margin:0!important;font-size:11px!important;line-height:1.5}
 .meta select.pri,.meta .carry,.meta .time,.meta .btag{padding:1px 6px}
@@ -345,10 +343,8 @@ body.locked .wrap{display:none}
     <section>
       <form id="f">
         <input type="text" id="t" placeholder="Add a task" maxlength="200" autocomplete="off">
-        <select id="np" title="Priority"><option value="">Priority</option><option value="0">P0</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option></select>
         <button class="primary" id="add">Add</button>
       </form>
-      <input type="text" form="f" id="tb" class="brandin" list="brandlist" maxlength="80" placeholder="# Brand / partner (optional)" autocomplete="off">
       <datalist id="brandlist"></datalist>
       <div class="sec"><h2>Tasks · drag the ⋮⋮ handle onto the calendar</h2></div>
       <div id="list"></div>
@@ -1149,7 +1145,7 @@ function render(){
   $("n").textContent=t.length;
   $("bar").style.width=(t.length/MAX*100)+"%";
   const full=t.length>=MAX;
-  $("t").disabled=full; $("add").disabled=full; $("np").disabled=full;
+  $("t").disabled=full; $("add").disabled=full;
   $("t").placeholder=full?"List full — 15 tasks max":"Add a task";
   $("undo").disabled=!state.undo;
   $("refresh").disabled=!t.length&&!state.events.length&&!state.pomo.some(Boolean);
@@ -1344,9 +1340,8 @@ $("f").onsubmit=e=>{
   e.preventDefault();
   const v=$("t").value.trim();
   if(!v||state.tasks.length>=MAX)return;
-  const pvl=$("np").value;
-  {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:pvl===""?null:+pvl,ts:Date.now(),dt:null,b:useBrand($("tb").value)};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
-  $("t").value=""; $("tb").value=""; msg(""); save(); render(); $("t").focus();
+  {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:null,ts:Date.now(),dt:null,b:null};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
+  $("t").value=""; msg(""); save(); render(); $("t").focus();
 };
 $("refresh").onclick=()=>{
   if(!state.tasks.length&&!state.events.length&&!state.pomo.some(Boolean))return;
