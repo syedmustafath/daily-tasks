@@ -72,6 +72,19 @@ body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1
   body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px)}
   body.hasasg .asg{grid-column:1/-1}
 }
+.asgtog,.asgrail{display:none}
+@media(min-width:761px){
+  .asgtog{display:inline-block;padding:6px 10px;border-radius:10px;font-size:14px;line-height:1}
+  body.asgcol .asg .calhead,body.asgcol .asg .asgseg,body.asgcol .asg .asglist{display:none}
+  body.asgcol .asg .asgrail{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:0;background:none;padding:12px;color:var(--mute);font-weight:600}
+  body.asgcol .asg .asgrail:hover:not(:disabled){background:var(--soft)}
+  .asgrail .n{background:var(--acc);color:var(--onacc);border-radius:999px;padding:1px 8px;font-size:12px}
+}
+@media(min-width:1200px){
+  body.asgcol.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) 52px}
+  body.asgcol .asg .asgrail{flex-direction:column;padding:14px 0 18px}
+  .asgrail .t{writing-mode:vertical-rl;letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+}
 .asgseg{display:flex;gap:6px;padding:10px 14px 0}
 .asgseg button{flex:1;padding:6px 8px;font-size:13px;font-weight:600;border-radius:999px;color:var(--mute)}
 .asgseg button.on,.asgseg button.on:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--onacc)}
@@ -317,7 +330,8 @@ body.locked .wrap{display:none}
       </div>
     </aside>
     <aside class="asg" id="asg">
-      <div class="calhead"><h2>Assigned</h2><div class="calbtns"><button id="asgrep">📋 Report</button><button class="evbtn" id="asgnew">+ Assign</button></div></div>
+      <div class="calhead"><h2>Assigned</h2><div class="calbtns"><button id="asgtog" class="asgtog" title="Collapse Assigned" aria-label="Collapse Assigned">⟩</button><button id="asgrep">📋 Report</button><button class="evbtn" id="asgnew">+ Assign</button></div></div>
+      <button id="asgrail" class="asgrail" title="Expand Assigned" aria-label="Expand Assigned"><span class="n" id="asgn">0</span><span class="t">Assigned</span></button>
       <div class="asgseg"><button id="sgme" data-s="me"></button><button id="sgby" data-s="by"></button></div>
       <div class="asglist" id="asglist"></div>
     </aside>
@@ -541,6 +555,7 @@ function renderAsg(){
     if(x.status==="done")return (y.completed_at||"").localeCompare(x.completed_at||"");
     return (x.due||"9999").localeCompare(y.due||"9999")||y.created_at.localeCompare(x.created_at);
   });
+  $("asgn").textContent=isAdmin()?by.filter(a=>a.status!=="done").length:mine.filter(a=>a.status!=="done").length;
   const box=$("asglist"); box.innerHTML="";
   if(!list.length)box.innerHTML='<div class="empty">'+(asgSeg==="me"?"Nothing assigned to you.":"You haven't assigned anything yet. Use + Assign.")+'</div>';
   list.forEach(a=>{
@@ -644,7 +659,14 @@ function openReport(){
     const l=document.createElement("a"); l.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv"})); l.download="task-report-"+todayKey()+".csv"; l.click(); setTimeout(()=>URL.revokeObjectURL(l.href),2000);
   };
 }
+function setAsgCol(c,persist){
+  document.body.classList.toggle("asgcol",c);
+  $("asgrail").setAttribute("aria-expanded",!c); $("asgtog").setAttribute("aria-expanded",!c);
+  if(persist)try{localStorage.setItem("velocity.asgcol",c?"1":"0")}catch(e){}
+}
 function asgInit(){
+  try{if(localStorage.getItem("velocity.asgcol")==="1")setAsgCol(true)}catch(e){}
+  $("asgtog").onclick=()=>setAsgCol(true,true); $("asgrail").onclick=()=>setAsgCol(false,true);
   document.body.classList.add("hasasg"); $("tabA").hidden=false;
   $("asgnew").onclick=()=>openAssign(); $("asgrep").onclick=openReport;
   $("sgme").onclick=()=>{asgSeg="me";renderAsg()}; $("sgby").onclick=()=>{asgSeg="by";renderAsg()};
