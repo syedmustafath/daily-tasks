@@ -402,7 +402,7 @@ body.locked .wrap{display:none}
       <div class="msg" id="sync"></div>
     </section>
     <aside class="cal">
-      <div class="calhead"><h2>Schedule</h2><div class="calbtns"><button id="prt" title="Print this day">🖨 Print</button><button class="warn" id="clrcal">↻ Clear</button><button class="evbtn" id="addev">+ Event</button></div></div>
+      <div class="calhead"><h2>Schedule</h2><div class="calbtns"><button id="prt" title="Print this day">🖨 Print</button><button id="hrs" title="Set the hours shown on this day's calendar">⏱ Hours</button><button class="warn" id="clrcal">↻ Clear</button><button class="evbtn" id="addev">+ Event</button></div></div>
       <div class="calscroll" id="calscroll"><div id="cal"></div></div>
       <div class="calfoot">
         <button id="gcal" title="Create or update this day's events in Google Calendar">📅 Push to Google Calendar</button>
@@ -424,7 +424,10 @@ body.locked .wrap{display:none}
 <script src="config.js"></script>
 <script src="brands.js"></script>
 <script>
-let KEY="today15.v4"; const MAX=15, PPM=2, TOTAL=420, DEF=15; // minutes after 11:00; 2px per minute
+let KEY="today15.v4"; const MAX=15, PPM=2, BASE=660, LEN=420, DEF=15; // default window 11:00 + 420 min; 2px per minute
+// Each day can override its window: day.base (minutes after midnight) and day.len. Item starts are minutes after that day's base.
+const win=k=>{const d=state.days[k]||{};return {base:Number.isInteger(d.base)?d.base:BASE,len:Number.isInteger(d.len)?d.len:LEN}};
+const W=()=>win(state.cur);
 const POMOS=8;
 const $=id=>document.getElementById(id);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -451,7 +454,7 @@ Object.defineProperties(state,{ // current-day shortcuts (non-enumerable, so not
 const snap=()=>({days:clone(state.days),cur:state.cur});
 function serialize(){
   const days={};
-  for(const [k,v] of Object.entries(state.days)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)) days[k]=v;
+  for(const [k,v] of Object.entries(state.days)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)||v.base!=null) days[k]=v;
   return {v:5,days,cur:state.cur,ptimer:state.ptimer,undo:state.undo,brands:state.brands,game:state.game};
 }
 const pv=k=>k.p==null?9:k.p;
@@ -461,7 +464,7 @@ function placeByPriority(arr,k){
   let at=0; arr.forEach((z,j)=>{if(pv(z)<=pv(k))at=j+1});
   arr.splice(at,0,k);
 }
-function fmt(min){const m=660+min;return pad(Math.floor(m/60))+":"+pad(m%60)}
+function fmt(min,base=W().base){const m=base+min;return pad(Math.floor(m/60))+":"+pad(m%60)}
 function rng(a){return fmt(a.start)+"–"+fmt(a.start+a.dur)}
 
 /* ---------- Supabase sync + team sign-in (optional; localStorage stays as the offline copy) ---------- */
@@ -1092,7 +1095,7 @@ function layout(items){
   flush();
 }
 function renderCal(){
-  const cal=$("cal"); cal.innerHTML=""; cal.style.height=(TOTAL*PPM)+"px";
+  const cal=$("cal"); cal.innerHTML=""; const TOTAL=W().len; cal.style.height=(TOTAL*PPM)+"px";
   for(let m=0;m<=TOTAL;m+=30){
     const l=document.createElement("div"); l.className="line"+(m%60===0?" hour":""); l.style.top=(m*PPM)+"px";
     l.innerHTML="<span>"+(m<TOTAL?fmt(m):"")+"</span>"; cal.append(l);
@@ -1122,11 +1125,11 @@ function renderCal(){
 
 /* ---------- "now" marker + auto-scroll ---------- */
 const isMobile=()=>matchMedia("(max-width:760px)").matches;
-function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes()-660+d.getSeconds()/60}
+function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes()-W().base+d.getSeconds()/60}
 function placeNow(){
   const cal=$("cal"); if(!cal)return;
   let el=$("nowl"); const m=nowMin();
-  if(state.cur!==keyOf(new Date())||m<0||m>TOTAL){if(el)el.remove();return}
+  if(state.cur!==keyOf(new Date())||m<0||m>W().len){if(el)el.remove();return}
   if(!el){el=document.createElement("div");el.id="nowl";el.className="nowl";el.innerHTML="<span></span>";cal.append(el)}
   el.style.top=(m*PPM)+"px";
   const d=new Date(); el.firstChild.textContent=pad(d.getHours())+":"+pad(d.getMinutes());
@@ -1245,6 +1248,7 @@ function completeDay(){
   state.undo=snap();
   // first-fit placement from 11:00 around anything already on the next day
   const busy=[...nd.tasks.filter(k=>k.start!=null),...nd.events].map(x=>({s:x.start,e:x.start+x.dur}));
+  const TOTAL=win(nk).len, shift=win(state.cur).base-win(nk).base; // shift: source offsets -> next day offsets
   const free=(c,dur)=>c>=0&&c+dur<=TOTAL&&!busy.some(b=>c<b.e&&c+dur>b.s);
   const fit=(dur,pref)=>{
     if(pref!=null&&free(pref,dur))return pref;
@@ -1262,7 +1266,7 @@ function completeDay(){
     nd.tasks.push(k); placeByPriority(nd.tasks,k);
   });
   reps.forEach(k=>{
-    const s=k.start!=null?fit(k.dur,k.start):null;
+    const s=k.start!=null?fit(k.dur,k.start+shift):null;
     if(s!=null)busy.push({s,e:s+k.dur});
     {const nt={id:uid(),text:k.text,done:false,start:s,dur:k.dur,p:k.p,c:0,rep:true,ts:k.ts,dt:null,ta:k.ta,b:k.b};nd.tasks.push(nt);placeByPriority(nd.tasks,nt)}
   });
@@ -1323,7 +1327,7 @@ async function pushToGoogle(){
     const tok=await gToken(); btn.textContent="Pushing…";
     let made=0, upd=0;
     for(const it of items){
-      const s=parseKey(day); s.setMinutes(660+it.start); const e=new Date(s.getTime()+it.dur*60000);
+      const s=parseKey(day); s.setMinutes(win(day).base+it.start); const e=new Date(s.getTime()+it.dur*60000);
       const ev={summary:it.title,description:it.kind+" from Velocity",colorId:it.color,
         start:{dateTime:s.toISOString(),timeZone:tz},end:{dateTime:e.toISOString(),timeZone:tz},
         extendedProperties:{private:{velocity:"1"}}};
@@ -1462,7 +1466,7 @@ function startDrag(e,k,kind,srcEl){
   function startAt(y){
     const tr=$("track").getBoundingClientRect();
     let m=Math.round((y-tr.top)/PPM/15)*15;
-    return Math.max(0,Math.min(TOTAL-dur,m));
+    return Math.max(0,Math.min(W().len-dur,m));
   }
   function listPos(x,y){
     const cards=[...$("list").querySelectorAll(".task")].filter(c=>c.dataset.id!==k.id);
@@ -1558,6 +1562,7 @@ function closeEditor(){$("modal").classList.remove("open");$("dlg").innerHTML=""
 function openEditor(k,kind,isNew){
   const e=kind==="event", dlg=$("dlg");
   let startOpts=e?"":'<option value="">Not scheduled</option>';
+  const TOTAL=W().len;
   for(let m=0;m<TOTAL;m+=15)startOpts+=`<option value="${m}">${fmt(m)}</option>`;
   dlg.innerHTML=`
     <h3 class="dh"><span><span class="tag ${e?"e":"t"}">${e?"Event":"Task"}</span>${isNew?" New event":""}</span>${e?"":'<span class="dacts"><button type="button" id="erep" class="dchk"></button><button type="button" id="edone" class="dchk"></button></span>'}</h3>
@@ -1647,6 +1652,37 @@ $("undo").onclick=()=>{
 };
 $("complete").onclick=completeDay;
 $("prt").onclick=()=>window.print();
+/* ---------- custom calendar hours for the current day ---------- */
+function openHours(){
+  const d=getDay(state.cur), w=W(), dlg=$("dlg"), MINL=120;
+  const hm=m=>pad(Math.floor(m/60))+":"+pad(m%60);
+  let so=""; for(let m=360;m<=1320;m+=30)so+=`<option value="${m}">${hm(m)}</option>`;
+  dlg.innerHTML=`<h3>Calendar hours · ${esc(dayLabel(state.cur))}</h3>
+    <div class="r"><div><label>Start</label><select id="hs">${so}</select></div><div><label>End</label><select id="he"></select></div></div>
+    <div class="bhint" id="herr"></div>
+    <div class="row"><button id="hrst">Reset to 11:00–18:00</button></div>
+    <div class="row"><button id="hcan">Cancel</button><button id="hsave" class="primary">Save</button></div>`;
+  const hs=$("hs"), he=$("he");
+  const fillEnd=(sel)=>{const a=+hs.value+MINL; let h=""; for(let m=a;m<=1440;m+=30)h+=`<option value="${m}">${hm(m)}</option>`; he.innerHTML=h; he.value=String(Math.max(a,Math.min(1440,sel)))};
+  hs.value=String(w.base); fillEnd(w.base+w.len); hs.onchange=()=>fillEnd(+he.value);
+  $("hrst").onclick=()=>{hs.value=String(BASE);fillEnd(BASE+LEN)};
+  $("hcan").onclick=closeEditor;
+  $("hsave").onclick=()=>{
+    const nb=+hs.value, nl=+he.value-nb;
+    const items=[...d.tasks.filter(k=>k.start!=null),...d.events];
+    const out=items.filter(k=>w.base+k.start<nb||w.base+k.start+k.dur>nb+nl);
+    if(out.length){
+      $("herr").textContent="Can't shrink: "+out.slice(0,3).map(k=>(k.title||k.text)+" ("+fmt(k.start)+")").join(", ")+(out.length>3?" and "+(out.length-3)+" more":"")+" fall outside these hours. Move them first.";
+      return;
+    }
+    state.undo=snap();
+    const shift=w.base-nb; items.forEach(k=>k.start+=shift);
+    if(nb===BASE&&nl===LEN){delete d.base;delete d.len}else{d.base=nb;d.len=nl}
+    msg(nb===BASE&&nl===LEN?"Calendar hours reset to 11:00–18:00.":"Calendar hours set to "+hm(nb)+"–"+hm(nb+nl)+" for "+dayLabel(state.cur)+"."); save(); render(); closeEditor();
+  };
+  $("modal").classList.add("open");
+}
+$("hrs").onclick=openHours;
 // Fill the print-only list of tasks that aren't on the calendar yet
 function fillPrint(){
   const rest=state.tasks.filter(k=>k.start==null);
@@ -1671,19 +1707,23 @@ document.querySelectorAll(".themes button").forEach(b=>b.onclick=()=>setTheme(b.
 setTheme(document.documentElement.dataset.theme,false);
 
 /* ---------- load ---------- */
-const clampStart=n=>Number.isFinite(n)?Math.max(0,Math.min(TOTAL-15,Math.round(n/15)*15)):null;
-function normT(a){return a.slice(0,MAX).map(k=>{
+const clampStart=(n,TOTAL)=>Number.isFinite(n)?Math.max(0,Math.min(TOTAL-15,Math.round(n/15)*15)):null;
+function normT(a,TOTAL=LEN){return a.slice(0,MAX).map(k=>{
   let s=Number.isFinite(k.start)?k.start:(Number.isInteger(k.slot)?k.slot*30:null); // v1/v2 migration
-  s=s==null?null:clampStart(s);
+  s=s==null?null:clampStart(s,TOTAL);
   const d=Math.max(15,Math.min(TOTAL-(s||0),Number(k.dur)||DEF));
   return {id:k.id||uid(),text:String(k.text||""),done:!!k.done,start:s,dur:d,p:Number.isInteger(k.p)&&k.p>=0&&k.p<=3?k.p:null,c:Number.isInteger(k.c)&&k.c>0?k.c:0,rep:!!k.rep,ts:Number.isFinite(k.ts)?k.ts:null,dt:Number.isFinite(k.dt)?k.dt:null,ta:!!k.ta,b:normBrand(k.b)||null};
 })}
-function normE(a){return (a||[]).map(k=>{const s=clampStart(k.start)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60))}})}
+function normE(a,TOTAL=LEN){return (a||[]).map(k=>{const s=clampStart(k.start,TOTAL)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60))}})}
 const normP=a=>Array.from({length:POMOS},(_,i)=>Array.isArray(a)&&!!a[i]);
 const validKey=k=>typeof k==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(k);
 function normDays(o){
   const out={};
-  for(const [k,v] of Object.entries(o||{})) if(validKey(k)&&v) out[k]={tasks:normT(v.tasks||[]),events:normE(v.events),pomo:normP(v.pomo)};
+  for(const [k,v] of Object.entries(o||{})) if(validKey(k)&&v) {
+    const o={tasks:[],events:[],pomo:normP(v.pomo)}, ok=Number.isInteger(v.base)&&Number.isInteger(v.len)&&v.base>=0&&v.len>=60&&v.base+v.len<=1440&&v.base%15===0&&v.len%15===0&&!(v.base===BASE&&v.len===LEN);
+    if(ok){o.base=v.base;o.len=v.len}
+    o.tasks=normT(v.tasks||[],o.len||LEN); o.events=normE(v.events,o.len||LEN); out[k]=o;
+  }
   return out;
 }
 function load(raw){
