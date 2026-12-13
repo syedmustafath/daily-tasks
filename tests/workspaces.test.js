@@ -176,6 +176,24 @@ test("legacy flat google store is read as Professional", async () => {
   await close();
 });
 
+test("UI smoke: tasks stay per workspace, timer survives a switch, Complete today works", async () => {
+  const { page, errors, close } = await open({ v: 5, cur: D, days: {} });
+  await page.fill("#t", "Pro task"); await page.click("#add");
+  await page.click('#ws .wsp[data-id="per"]');
+  assert.strictEqual(await page.textContent("#n"), "0");
+  await page.fill("#t", "Personal task"); await page.click("#add");
+  assert.strictEqual(await page.textContent("#n"), "1");
+  await page.evaluate(() => { state.ptimer = { end: Date.now() + 600000 }; });
+  await page.click('#ws .wsp[data-id="pro"]');
+  assert.ok(await page.evaluate(() => !!state.ptimer && state.ptimer.end > Date.now()));
+  assert.strictEqual(await page.evaluate(() => state.tasks.map(t => t.text).join()), "Pro task");
+  await page.evaluate(() => { state.tasks[0].done = true; save(); });
+  assert.ok(await page.evaluate(() => state.game && Object.keys(state.game.tasks).length === 1));
+  await page.click('#ws .wsp[data-id="per"]'); // XP earned in Professional stays visible
+  assert.ok(await page.evaluate(() => gameXp(state.game) >= 10));
+  assert.deepStrictEqual(errors, []); await close();
+});
+
 (async () => {
   const only = process.argv[2];
   browser = await chromium.launch();
