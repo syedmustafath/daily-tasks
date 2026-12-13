@@ -41,6 +41,23 @@ h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .date{color:var(--mute);font-size:14px}
 .count{font-size:32px;font-weight:700;color:var(--acc);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .count small{font-size:15px;color:var(--mute);font-weight:500}
+.wspills{display:flex;align-items:center;gap:6px;margin:0 0 12px;overflow-x:auto;scrollbar-width:none;padding:2px 1px}
+.wspills::-webkit-scrollbar{display:none}
+.wsp{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;max-width:170px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-weight:600;font-size:14px;white-space:nowrap;cursor:pointer}
+.wsp::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--wc);flex:none}
+.wsp span{overflow:hidden;text-overflow:ellipsis}
+.wsp.on{background:var(--wc);border-color:transparent;color:#fff}
+.wsp.on::before{background:#fff}
+.wsp:focus-visible,.wsx:focus-visible{outline:2px solid var(--wsc);outline-offset:2px}
+.wsx{flex:none;min-height:40px;min-width:40px;padding:0 10px;border-radius:999px;border:1px dashed var(--line2);background:transparent;color:var(--mute);font-size:15px;cursor:pointer}
+.wspills .menuwrap{flex:none}
+.wspills .menu{left:0;right:auto;min-width:170px}
+.wssw{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.wssw button{width:32px;height:32px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer}
+.wssw button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
+:root{--wsc:#2563eb}
+.count{color:var(--wsc)}
+body .bar i{background:var(--wsc)}
 .bar{height:4px;background:var(--track);border-radius:3px;overflow:hidden;margin-bottom:16px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--g1),var(--g2));border-radius:3px;width:0;transition:width .25s}
 .pomo{display:flex;align-items:center;gap:14px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 4px 16px;margin-bottom:20px;flex-wrap:wrap}
@@ -374,6 +391,7 @@ body.locked .wrap{display:none}
       <div class="count"><span id="n">0</span><small> / 15</small></div>
     </div>
   </header>
+  <nav id="ws" class="wspills" role="tablist" aria-label="Workspaces"></nav>
   <div class="bar"><i id="bar"></i></div>
   <div class="game" id="game">
     <button id="gring" class="gring" title="Today's goal"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="tr" cx="22" cy="22" r="18" fill="none" stroke-width="5"/><circle class="pr" id="gpr" cx="22" cy="22" r="18" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1"/></svg><b id="gringt">–</b></button>
@@ -445,7 +463,7 @@ const nextWorkday=k=>{let n=addDays(k,1);while(isWeekend(n))n=addDays(n,1);retur
 const dayLabel=k=>parseKey(k).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
 const emptyDay=()=>({tasks:[],events:[],pomo:Array(POMOS).fill(false)});
 const getDay=k=>state.days[k]||(state.days[k]=emptyDay());
-const WS_COLORS=["#2563eb","#16a34a","#d97706","#dc2626","#9333ea","#0891b2","#db2777","#475569"], WS_MAX=12;
+const WS_COLORS=["#2563eb","#15803d","#b45309","#dc2626","#9333ea","#0e7490","#be185d","#475569"], WS_MAX=12;
 const WS_DEFAULT=()=>[{id:"pro",name:"Professional",color:WS_COLORS[0],gcal:""},{id:"per",name:"Personal",color:WS_COLORS[1],gcal:""},{id:"prj",name:"Project",color:WS_COLORS[2],gcal:""}];
 const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null,brands:[],game:null,workspaces:WS_DEFAULT(),wsCur:"pro",ws:{}};
 // state.days/state.cur are always the ACTIVE workspace's days; other workspaces are parked in state.ws[id]={days,cur}. // brands: names you added beyond the starting list in brands.js
@@ -1368,6 +1386,68 @@ async function pushToGoogle(){
 }
 $("gcal").onclick=pushToGoogle;
 
+/* ---------- workspaces: pill switcher ---------- */
+const WS_PILLS=4;
+function addWs(name,color){
+  name=String(name||"").trim().slice(0,24);
+  if(!name||state.workspaces.length>=WS_MAX)return null;
+  const id="w"+uid(); state.workspaces.push({id,name,color:/^#[0-9a-f]{6}$/i.test(color||"")?color:WS_COLORS[0],gcal:""});
+  state.ws[id]={days:{},cur:keyOf(new Date())}; save(); render(); return id;
+}
+function editWs(id,name,color){
+  const w=state.workspaces.find(x=>x.id===id); name=String(name||"").trim().slice(0,24);
+  if(!w||!name)return false;
+  w.name=name; if(/^#[0-9a-f]{6}$/i.test(color||""))w.color=color; save(); render(); return true;
+}
+function deleteWs(id){
+  if(state.workspaces.length<=1||!state.workspaces.some(x=>x.id===id))return false;
+  if(id===state.wsCur)switchWs(state.workspaces.find(x=>x.id!==id).id);
+  state.workspaces=state.workspaces.filter(x=>x.id!==id); delete state.ws[id]; save(); render(); return true;
+}
+function renderWs(){
+  const box=$("ws"), cur=curWs(), list=state.workspaces;
+  document.documentElement.style.setProperty("--wsc",cur.color);
+  const shown=list.filter((w,i)=>i<WS_PILLS||w.id===cur.id), more=list.filter(w=>!shown.includes(w));
+  const pill=w=>`<button class="wsp${w.id===cur.id?" on":""}" role="tab" aria-selected="${w.id===cur.id}" data-id="${esc(w.id)}" style="--wc:${w.color}"><span>${esc(w.name)}</span></button>`;
+  box.innerHTML=shown.map(pill).join("")
+    +`<button class="wsx" id="wsedit" title="Edit workspace" aria-label="Edit ${esc(cur.name)}">✎</button>`
+    +(more.length?`<span class="menuwrap"><button class="wsx" id="wsmore" aria-haspopup="true" aria-expanded="false">More ▾</button><div class="menu" id="wsmenu" hidden>${more.map(w=>`<button class="mi" data-id="${esc(w.id)}">${esc(w.name)}</button>`).join("")}</div></span>`:"")
+    +(list.length<WS_MAX?`<button class="wsx" id="wsadd" title="New workspace" aria-label="New workspace">＋</button>`:"");
+}
+$("ws").onclick=ev=>{
+  const b=ev.target.closest("button"); if(!b)return;
+  if(b.dataset.id){switchWs(b.dataset.id);return}
+  if(b.id==="wsedit")openWs(state.wsCur);
+  else if(b.id==="wsadd")openWs();
+  else if(b.id==="wsmore"){const m=$("wsmenu");m.hidden=!m.hidden;b.setAttribute("aria-expanded",!m.hidden);ev.stopPropagation()}
+};
+document.addEventListener("click",ev=>{const m=$("wsmenu");if(m&&!ev.target.closest("#wsmore"))m.hidden=true});
+function openWs(id){
+  const w=id?state.workspaces.find(x=>x.id===id):null, dlg=$("dlg");
+  let col=w?w.color:WS_COLORS[state.workspaces.length%WS_COLORS.length];
+  dlg.innerHTML=`<h3>${w?"Edit workspace":"New workspace"}</h3>
+    <label for="wsn">Name</label><input type="text" id="wsn" maxlength="24" value="${esc(w?w.name:"")}" placeholder="e.g. Side project" autocomplete="off">
+    <label>Colour</label><div class="wssw" id="wssw">${WS_COLORS.map(c=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
+    <div class="bhint" id="wserr"></div>
+    <div class="row">${w&&state.workspaces.length>1?'<button id="wsdel">Delete</button>':""}<button id="wscan">Cancel</button><button id="wssave" class="primary">Save</button></div>`;
+  const paint=()=>dlg.querySelectorAll("#wssw button").forEach(b=>b.classList.toggle("on",b.dataset.c===col));
+  paint();
+  $("wssw").onclick=ev=>{const b=ev.target.closest("button");if(b){col=b.dataset.c;paint()}};
+  $("wscan").onclick=closeEditor;
+  $("wssave").onclick=()=>{
+    const name=$("wsn").value.trim();
+    if(!name){$("wserr").textContent="Give the workspace a name.";return}
+    if(w)editWs(w.id,name,col); else{const nid=addWs(name,col);if(nid)switchWs(nid)}
+    closeEditor();
+  };
+  $("wsn").onkeydown=ev=>{if(ev.key==="Enter")$("wssave").click()};
+  if($("wsdel"))$("wsdel").onclick=()=>{
+    if(!confirm("Delete "+w.name+" and all its tasks and events? This can't be undone."))return;
+    deleteWs(w.id); closeEditor();
+  };
+  $("modal").classList.add("open"); $("wsn").focus();
+}
+
 /* ---------- stats ---------- */
 let view="plan", srange=7;
 const DAYMS=864e5;
@@ -1461,6 +1541,7 @@ function render(){
   $("undo").disabled=!state.undo;
   $("refresh").disabled=!t.length&&!state.events.length&&!state.pomo.some(Boolean);
   $("clrcal").disabled=!state.events.length&&!t.some(k=>k.start!=null);
+  renderWs();
   renderDate();
   renderPomo();
   list.innerHTML="";

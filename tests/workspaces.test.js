@@ -61,6 +61,53 @@ test("stale wsCur falls back to first workspace", async () => {
   assert.strictEqual(await page.evaluate(() => state.wsCur), "pro"); await close();
 });
 
+test("pills render and switch", async () => {
+  const { page, errors, close } = await open(v5);
+  assert.deepStrictEqual(await page.$$eval("#ws .wsp", b => b.map(x => x.textContent)), ["Professional", "Personal", "Project"]);
+  assert.strictEqual(await page.$eval("#ws .wsp.on", b => b.textContent), "Professional");
+  await page.click('#ws .wsp[data-id="per"]');
+  assert.strictEqual(await page.evaluate(() => state.wsCur), "per");
+  assert.strictEqual(await page.evaluate(() => document.documentElement.style.getPropertyValue("--wsc")), "#15803d");
+  assert.strictEqual(await page.$eval("#ws .wsp.on", b => b.textContent), "Personal");
+  await page.reload(); await page.waitForFunction(() => typeof state !== "undefined" && !document.body.classList.contains("locked"));
+  assert.strictEqual(await page.evaluate(() => state.wsCur), "per"); // last used is remembered
+  assert.deepStrictEqual(errors, []); await close();
+});
+test("add via dialog, cap at 12, collapse into More", async () => {
+  const { page, close } = await open(v5);
+  await page.click("#wsadd"); await page.fill("#wsn", "Acme"); await page.click("#wssave");
+  assert.strictEqual(await page.evaluate(() => curWs().name), "Acme");
+  for (let i = 0; i < 8; i++) await page.evaluate(i => addWs("W" + i, "#475569"), i);
+  assert.strictEqual(await page.evaluate(() => state.workspaces.length), 12);
+  assert.strictEqual(await page.evaluate(() => addWs("Too many", "#475569")), null);
+  assert.strictEqual(await page.$$eval("#ws .wsp", b => b.length), 4); // Acme is the 4th, so first 4 pills
+  await page.click("#wsmore");
+  assert.ok((await page.$$eval("#wsmenu .mi", b => b.length)) >= 7);
+  await page.click('#wsmenu .mi:last-child');
+  assert.strictEqual(await page.evaluate(() => curWs().name), "W7");
+  assert.strictEqual(await page.$("#wsadd"), null);
+  await close();
+});
+test("edit and delete", async () => {
+  const { page, close } = await open(v5);
+  await page.click("#wsedit"); await page.fill("#wsn", "Work"); await page.click('#wssw button[data-c="#dc2626"]'); await page.click("#wssave");
+  assert.deepStrictEqual(await page.evaluate(() => [curWs().name, curWs().color]), ["Work", "#dc2626"]);
+  assert.strictEqual(await page.evaluate(() => deleteWs("pro")), true); // deleting the active one switches away first
+  assert.strictEqual(await page.evaluate(() => state.wsCur), "per");
+  assert.strictEqual(await page.evaluate(() => state.workspaces.length), 2);
+  await page.evaluate(() => deleteWs("per"));
+  assert.strictEqual(await page.evaluate(() => deleteWs("prj")), false); // last one stays
+  assert.strictEqual(await page.evaluate(() => state.workspaces.length), 1);
+  await close();
+});
+test("narrow phone layout keeps pills on screen", async () => {
+  const { page, close } = await open(v5, { width: 390, height: 800 });
+  const w = await page.$eval("#ws", n => ({ sw: n.scrollWidth, cw: n.clientWidth }));
+  assert.ok(w.cw <= 390);
+  await page.screenshot({ path: process.env.SHOT || "/tmp/ws-phone.png" });
+  await close();
+});
+
 (async () => {
   const only = process.argv[2];
   browser = await chromium.launch();
