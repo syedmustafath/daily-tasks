@@ -3,6 +3,12 @@
 A single-file daily planner (`index.html`): pick 15 tasks, schedule them, run pomodoros, track stats.
 Installable as a PWA. Optional Supabase sync and Google Calendar push.
 
+## Workspaces
+A pill row under the header switches between **Professional**, **Personal** and **Project**. Each workspace has its own days, tasks, events, pomodoros and carry-over, and its own Google Calendar. Tap **✎** to rename, recolour or delete the active workspace, **＋** to add one (up to 12; past four they collapse into **More ▾**). The last workspace you used is reopened next time.
+- XP, level, streak, badges and brands are shared, so work in any workspace counts. Stats has a workspace filter.
+- **Assigned** tasks from teammates appear under Professional only.
+- Your existing data became Professional. Workspaces are saved in the same planner record (save format v6). Update every device or browser tab before using workspaces, because an old open copy could overwrite the new data.
+
 ## Team sign-in and sync (Supabase)
 Each person signs in with email and password and gets their own private planner, synced across their devices.
 New accounts are **pending** until an admin approves them. Without `SUPABASE_URL` / `SUPABASE_ANON_KEY` in `config.js`,
@@ -46,7 +52,7 @@ The dropdown starts with the names in `brands.js` (282 from your spreadsheet). T
 Added names are saved with your planner. The Stats page has a **By brand** panel showing tasks done per brand.
 
 ## Google Calendar push
-The **📅 Push to Google Calendar** button (under the schedule) creates events for the day you're viewing:
+Each workspace pushes to its own calendar, **Velocity – <workspace name>**, created on the first push (and recreated if you delete it in Google). The **📅 Push to Google Calendar** button (under the schedule) creates events for the day you're viewing in the open workspace:
 scheduled tasks and your events, coloured by priority. Pressing it again **updates** them (no duplicates),
 and removes events for tasks you've since unscheduled or deleted. Nothing outside Velocity's own events is touched.
 
@@ -54,12 +60,14 @@ One-time setup (free):
 1. Go to <https://console.cloud.google.com/>, create a project (e.g. "Velocity").
 2. **APIs & Services → Library →** enable **Google Calendar API**.
 3. **APIs & Services → OAuth consent screen:** user type *External*, fill the app name and your email,
-   add the scope `.../auth/calendar.events`, and add your own Google account under **Test users**.
+   add the scopes `.../auth/calendar.events` and `.../auth/calendar.app.created` (the second lets Velocity create its own calendars), and add your own Google account under **Test users**.
 4. **Credentials → Create credentials → OAuth client ID →** type **Web application**.
    Under **Authorised JavaScript origins** add the exact URL you open the app from
    (e.g. `https://<you>.github.io` and/or `http://localhost:8123`). `file://` pages cannot use Google sign-in,
    so the app must be served over http(s).
 5. Copy the client ID into `config.js` as `window.GOOGLE_CLIENT_ID`.
+
+If you set this up before workspaces, add the second scope and sign in again once. Events pushed earlier stay in your primary calendar; they are not moved.
 
 The first push opens a Google sign-in popup; later pushes in the same session reuse the token.
 Apps in "Testing" mode ask you to sign in again after about a week; publish the consent screen to avoid that.

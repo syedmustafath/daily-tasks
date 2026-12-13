@@ -108,6 +108,74 @@ test("narrow phone layout keeps pills on screen", async () => {
   await close();
 });
 
+const seed3 = { v: 6, cur: D, wsCur: "pro",
+  workspaces: [{ id: "pro", name: "Professional", color: "#2563eb", gcal: "" }, { id: "per", name: "Personal", color: "#15803d", gcal: "" }],
+  ws: { pro: { cur: D, days: { [D]: { tasks: [{ id: "a", text: "Work", done: true, start: 0, dur: 30 }, { id: "b", text: "Work2", done: false }], events: [], pomo: [] } } },
+        per: { cur: D, days: { [D]: { tasks: [{ id: "c", text: "Gym", done: true, start: 30, dur: 30 }], events: [], pomo: [] } } } } };
+test("stats filter by workspace", async () => {
+  const { page, close } = await open(seed3);
+  const n = async w => page.evaluate(w => { statsWs = w; srange = 0; return computeStats().all.length; }, w);
+  assert.strictEqual(await n("pro"), 2);
+  assert.strictEqual(await n("per"), 1);
+  assert.strictEqual(await n("all"), 3);
+  await page.evaluate(() => { statsWs = "per"; setView("stats"); });
+  assert.ok((await page.$$eval("#stats .sws button", b => b.length)) === 3);
+  await close();
+});
+test("assigned panel only under Professional", async () => {
+  const { page, close } = await open(seed3);
+  const has = () => page.evaluate(() => document.body.classList.contains("hasasg"));
+  await page.evaluate(() => { asgOn = true; render(); });
+  assert.strictEqual(await has(), true);
+  await page.click('#ws .wsp[data-id="per"]'); assert.strictEqual(await has(), false);
+  await page.click('#ws .wsp[data-id="pro"]'); assert.strictEqual(await has(), true);
+  await close();
+});
+async function stubGoogle(page) {
+  await page.evaluate(() => {
+    window.__calls = []; gtok = { t: "tok", exp: Date.now() + 3e6 }; window.__n = 0; window.__gone = false;
+    window.fetch = async (url, o = {}) => {
+      const m = o.method || "GET"; window.__calls.push(m + " " + url.replace("https://www.googleapis.com/calendar/v3", ""));
+      const ok = b => new Response(JSON.stringify(b), { status: 200 });
+      if (m === "POST" && /\/calendars$/.test(url)) return ok({ id: "cal" + (++window.__n) });
+      if (m === "GET" && /\/calendars\/[^/]+$/.test(url)) return window.__gone ? new Response("{}", { status: 404 }) : ok({});
+      return ok({});
+    };
+  });
+}
+test("google push uses one calendar per workspace", async () => {
+  const { page, close } = await open(seed3);
+  await stubGoogle(page);
+  await page.evaluate(() => switchWs("per")); await page.click("#gcal");
+  await page.waitForFunction(() => curWs().gcal);
+  let calls = await page.evaluate(() => window.__calls);
+  assert.ok(calls.includes("POST /calendars"), calls.join());
+  assert.ok(calls.some(c => c.startsWith("POST /calendars/cal1/events")), calls.join());
+  assert.strictEqual(await page.evaluate(() => curWs().gcal), "cal1");
+  await page.waitForFunction(() => !$("gcal").disabled);
+  await page.evaluate(() => { window.__calls = []; }); await page.click("#gcal"); await page.waitForFunction(() => !$("gcal").disabled && window.__calls.length);
+  calls = await page.evaluate(() => window.__calls);
+  assert.ok(!calls.includes("POST /calendars"), "second push must reuse the calendar: " + calls.join());
+  // Professional gets its own, different calendar
+  await page.evaluate(() => switchWs("pro")); await page.click("#gcal"); await page.waitForFunction(() => curWs().gcal);
+  assert.strictEqual(await page.evaluate(() => curWs().gcal), "cal2");
+  await close();
+});
+test("google push recreates a deleted calendar", async () => {
+  const { page, close } = await open(seed3);
+  await stubGoogle(page);
+  await page.evaluate(() => { curWs().gcal = "old"; window.__gone = true; });
+  await page.click("#gcal"); await page.waitForFunction(() => curWs().gcal === "cal1");
+  assert.ok((await page.evaluate(() => window.__calls)).includes("POST /calendars"));
+  await close();
+});
+test("legacy flat google store is read as Professional", async () => {
+  const { page, close } = await open(seed3);
+  await page.evaluate(d => localStorage.setItem("velocity.gcal", JSON.stringify({ [d]: ["velold"] })), D);
+  assert.deepStrictEqual(await page.evaluate(d => gStore().pro[d], D), ["velold"]);
+  await close();
+});
+
 (async () => {
   const only = process.argv[2];
   browser = await chromium.launch();

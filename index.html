@@ -848,10 +848,16 @@ function setAsgCol(c,persist){
   $("asgrail").setAttribute("aria-expanded",!c); $("asgtog").setAttribute("aria-expanded",!c);
   if(persist)try{localStorage.setItem("velocity.asgcol",c?"1":"0")}catch(e){}
 }
+let asgOn=false; // Assigned tasks belong to Professional: shown only while that workspace is open
+function asgVis(){
+  const on=asgOn&&state.wsCur==="pro";
+  document.body.classList.toggle("hasasg",on); $("tabA").hidden=!on;
+  if(!on&&tab==="asg")setTab("cal");
+}
 function asgInit(){
   try{if(localStorage.getItem("velocity.asgcol")==="1")setAsgCol(true)}catch(e){}
   $("asgtog").onclick=()=>setAsgCol(true,true); $("asgrail").onclick=()=>setAsgCol(false,true);
-  document.body.classList.add("hasasg"); $("tabA").hidden=false;
+  asgOn=true; asgVis();
   $("asgnew").onclick=()=>openAssign(); $("asgrep").onclick=openReport;
   $("sgme").onclick=()=>{asgSeg="me";renderAsg()}; $("sgby").onclick=()=>{asgSeg="by";renderAsg()};
   renderAsg(); asgLoad();
@@ -1321,8 +1327,8 @@ function completeDay(){
   tab="tasks"; save(); render(); msg(m); window.scrollTo({top:0,behavior:"smooth"});
 }
 /* ---------- Google Calendar push (Google Identity Services token flow) ---------- */
-const GCLIENT=window.GOOGLE_CLIENT_ID||"", GSCOPE="https://www.googleapis.com/auth/calendar.events";
-const GAPI="https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const GCLIENT=window.GOOGLE_CLIENT_ID||"", GSCOPE="https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.app.created";
+const GBASE="https://www.googleapis.com/calendar/v3/calendars", gEv=cal=>GBASE+"/"+encodeURIComponent(cal)+"/events";
 let gtok=null;
 function gisLoad(){
   return new Promise((res,rej)=>{
@@ -1342,8 +1348,8 @@ function gToken(){
     c.requestAccessToken({prompt:""});
   }));
 }
-async function gcal(tok,method,path,body){
-  const r=await fetch(GAPI+path,{method,headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+async function gcal(tok,method,url,body){
+  const r=await fetch(url,{method,headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
   if(!r.ok){const e=new Error("Google Calendar "+r.status);e.status=r.status;throw e}
   return r.status===204?null:r.json();
 }
@@ -1351,7 +1357,17 @@ async function gcal(tok,method,path,body){
 // Google ids allow a-v and 0-9 only: "vel" + date digits + hex of our own id.
 const gid=(day,id)=>"vel"+day.replace(/-/g,"")+[...id].map(c=>c.charCodeAt(0).toString(16)).join("");
 const GCOLOR={0:"11",1:"6",2:"9",3:"8",9:"8"};
-const gStore=()=>{try{return JSON.parse(localStorage.getItem("velocity.gcal")||"{}")}catch(e){return {}}};
+// {[workspaceId]:{[day]:[google event ids]}}. The older flat {[day]:[ids]} shape belonged to Professional.
+const gStore=()=>{let o={};try{o=JSON.parse(localStorage.getItem("velocity.gcal")||"{}")||{}}catch(e){}const ks=Object.keys(o);if(ks.length&&ks.every(validKey))o={pro:o};return o};
+// One Google calendar per workspace ("Velocity – <name>"), created on first push and recreated if it was deleted in Google.
+async function gcalFor(tok,ws,tz){
+  if(ws.gcal){
+    try{await gcal(tok,"GET",GBASE+"/"+encodeURIComponent(ws.gcal));return ws.gcal}
+    catch(err){if(err.status!==404&&err.status!==410)throw err; const st=gStore(); delete st[ws.id]; try{localStorage.setItem("velocity.gcal",JSON.stringify(st))}catch(e){}}
+  }
+  const r=await gcal(tok,"POST",GBASE,{summary:"Velocity – "+ws.name,timeZone:tz});
+  ws.gcal=r.id; save(); return r.id;
+}
 async function pushToGoogle(){
   const btn=$("gcal");
   if(!GCLIENT){msg("Google Calendar isn't set up yet. Add GOOGLE_CLIENT_ID to config.js (steps are in README.md).");return}
@@ -1360,11 +1376,11 @@ async function pushToGoogle(){
     ...state.tasks.filter(k=>k.start!=null).map(k=>({id:k.id,title:(k.done?"✓ ":"")+(k.p!=null?"P"+k.p+" · ":"")+k.text+(k.b?" #"+k.b:""),start:k.start,dur:k.dur,color:GCOLOR[k.p==null?9:k.p],kind:"Task"})),
     ...state.events.map(k=>({id:k.id,title:k.title,start:k.start,dur:k.dur,color:"5",kind:"Event"}))
   ];
-  const store=gStore(), prev=store[day]||[], keep=new Set(items.map(i=>gid(day,i.id))), stale=prev.filter(g=>!keep.has(g));
+  const store=gStore(), wsx=curWs(), mine=store[wsx.id]||(store[wsx.id]={}), prev=mine[day]||[], keep=new Set(items.map(i=>gid(day,i.id))), stale=prev.filter(g=>!keep.has(g));
   if(!items.length&&!stale.length){msg("Nothing scheduled on "+dayLabel(day)+" to push.");return}
   btn.disabled=true; btn.textContent="Connecting to Google…";
   try{
-    const tok=await gToken(); btn.textContent="Pushing…";
+    const tok=await gToken(); btn.textContent="Pushing…"; const cal=await gcalFor(tok,wsx,tz), evUrl=gEv(cal);
     let made=0, upd=0;
     for(const it of items){
       const s=parseKey(day); s.setMinutes(win(day).base+it.start); const e=new Date(s.getTime()+it.dur*60000);
@@ -1372,13 +1388,13 @@ async function pushToGoogle(){
         start:{dateTime:s.toISOString(),timeZone:tz},end:{dateTime:e.toISOString(),timeZone:tz},
         extendedProperties:{private:{velocity:"1"}}};
       const id=gid(day,it.id);
-      try{await gcal(tok,"POST","",{...ev,id});made++}
-      catch(err){ if(err.status===409){await gcal(tok,"PUT","/"+id,{...ev,id,status:"confirmed"});upd++} else throw err }
+      try{await gcal(tok,"POST",evUrl,{...ev,id});made++}
+      catch(err){ if(err.status===409){await gcal(tok,"PUT",evUrl+"/"+id,{...ev,id,status:"confirmed"});upd++} else throw err }
     }
     let removed=0;
-    for(const g of stale){try{await gcal(tok,"DELETE","/"+g);removed++}catch(err){if(err.status!==404&&err.status!==410)throw err}}
-    store[day]=[...keep]; try{localStorage.setItem("velocity.gcal",JSON.stringify(store))}catch(e){}
-    msg("Google Calendar updated for "+dayLabel(day)+": "+made+" added, "+upd+" updated"+(removed?", "+removed+" removed":"")+".");
+    for(const g of stale){try{await gcal(tok,"DELETE",evUrl+"/"+g);removed++}catch(err){if(err.status!==404&&err.status!==410)throw err}}
+    mine[day]=[...keep]; try{localStorage.setItem("velocity.gcal",JSON.stringify(store))}catch(e){}
+    msg("“Velocity – "+wsx.name+"” updated for "+dayLabel(day)+": "+made+" added, "+upd+" updated"+(removed?", "+removed+" removed":"")+".");
   }catch(err){
     if(err.status===401)gtok=null;
     msg("Couldn't push to Google Calendar: "+err.message+(err.status===403?" (check the Calendar API is enabled and your account is a test user)":""));
@@ -1449,7 +1465,7 @@ function openWs(id){
 }
 
 /* ---------- stats ---------- */
-let view="plan", srange=7;
+let view="plan", srange=7, statsWs="all";
 const DAYMS=864e5;
 function setView(v){
   view=v; document.body.classList.toggle("statsview",v==="stats");
@@ -1459,22 +1475,24 @@ function setView(v){
 function computeStats(){
   const today=keyOf(new Date());
   const lastN=n=>Array.from({length:n},(_,i)=>addDays(today,i-(n-1)));
-  const keys=Object.keys(state.days).filter(k=>k<=today).sort();
+  const MD=mergedDays(); // the streak is global; everything else follows the workspace filter
+  const SD=statsWs==="all"?MD:(statsWs===state.wsCur?state.days:((state.ws[statsWs]||{}).days||{}));
+  const keys=Object.keys(SD).filter(k=>k<=today).sort();
   const from=srange===0?(keys[0]||today):addDays(today,-(srange-1));
   const rk=keys.filter(k=>k>=from);
   const all=[]; let pomos=0, active=0;
-  rk.forEach(k=>{const d=state.days[k]; if(d.tasks.length||d.pomo.some(Boolean))active++; pomos+=d.pomo.filter(Boolean).length; d.tasks.forEach(t=>all.push(t))});
+  rk.forEach(k=>{const d=SD[k]; if(d.tasks.length||d.pomo.some(Boolean))active++; pomos+=d.pomo.filter(Boolean).length; d.tasks.forEach(t=>all.push(t))});
   const done=all.filter(t=>t.done).length, carried=all.filter(t=>t.c>0).length, sched=all.filter(t=>t.start!=null).length;
   // streak: consecutive days with a finished task or pomodoro; Fri/Sat with nothing planned don't break it, today isn't over yet
   let streak=0;
   for(let i=0,k=today;i<400;i++,k=addDays(k,-1)){
-    const d=state.days[k], hit=d&&(d.tasks.some(t=>t.done)||d.pomo.some(Boolean));
+    const d=MD[k], hit=d&&(d.tasks.some(t=>t.done)||d.pomo.some(Boolean));
     if(hit)streak++;
     else if(k===today||(isWeekend(k)&&!(d&&d.tasks.length)))continue;
     else break;
   }
   const byP=[0,1,2,3,null].map(p=>{const g=all.filter(t=>(t.p==null?null:t.p)===p);return {p,total:g.length,done:g.filter(t=>t.done).length}});
-  const n=srange===7?7:30, days=lastN(n).map(k=>{const d=state.days[k];return {k,total:d?d.tasks.length:0,done:d?d.tasks.filter(t=>t.done).length:0,pomo:d?d.pomo.filter(Boolean).length:0}});
+  const n=srange===7?7:30, days=lastN(n).map(k=>{const d=SD[k];return {k,total:d?d.tasks.length:0,done:d?d.tasks.filter(t=>t.done).length:0,pomo:d?d.pomo.filter(Boolean).length:0}});
   const uq=new Map(); all.forEach(t=>{const e=uq.get(t.id)||{b:"",done:false}; if(t.done)e.done=true; if(t.b)e.b=t.b; uq.set(t.id,e)});
   const bm=new Map(); uq.forEach(e=>{const r=bm.get(e.b)||{b:e.b,total:0,done:0}; r.total++; if(e.done)r.done++; bm.set(e.b,r)});
   const byB=[...bm.values()].filter(r=>r.b).sort((x,y)=>y.done-x.done||y.total-x.total||x.b.localeCompare(y.b)), untagged=(bm.get("")||{total:0}).total;
@@ -1486,7 +1504,9 @@ function renderStats(){
   const mins=S.pomos*25, focus=mins>=60?Math.floor(mins/60)+"h "+(mins%60)+"m":mins+"m";
   const card=(l,v,sub)=>`<div class="scard"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
   const rng=[[7,"7 days"],[30,"30 days"],[0,"All time"]].map(([n,l])=>`<button data-r="${n}" class="${srange===n?"on":""}">${l}</button>`).join("");
-  let h=`<div class="srange">${rng}</div>`;
+  if(statsWs!=="all"&&!state.workspaces.some(w=>w.id===statsWs))statsWs="all";
+  const wsb=[["all","All"],...state.workspaces.map(w=>[w.id,w.name])].map(([id,n])=>`<button data-w="${esc(id)}" class="${statsWs===id?"on":""}">${esc(n)}</button>`).join("");
+  let h=`<div class="srange">${rng}</div><div class="srange sws" aria-label="Workspace">${wsb}</div>`;
   if(!tot&&!S.pomos){box.innerHTML=h+'<div class="empty">No data in this period yet. Plan a day and complete some tasks.</div>';bind();return}
   h+='<div class="sgrid">'+
     card("Completion",pct(S.done,tot),S.done+" of "+tot+" tasks done")+
@@ -1505,7 +1525,7 @@ function renderStats(){
    `<div class="spanel"><h2>By brand</h2>${S.byB.length?S.byB.slice(0,15).map(r=>`<div class="prow br"><div class="pl" title="${esc(r.b)}">#${esc(r.b)}</div><div class="pt"><i style="width:${r.total?r.done/r.total*100:0}%"></i></div><div class="pv">${r.done}/${r.total} done</div></div>`).join("")+(S.byB.length>15?`<div class="snote">+ ${S.byB.length-15} more brands</div>`:"")+(S.untagged?`<div class="snote">${S.untagged} task${S.untagged>1?"s":""} without a brand</div>`:""):'<div class="snote">Tag tasks with a brand or partner to see your work broken down here.</div>'}</div>`+
    '</div><div class="snote">Stats are calculated from the days saved in this app. Unfinished tasks move forward when you press “Complete today”, so they count on the day they finally sit on.</div>';
   box.innerHTML=h; bind();
-  function bind(){box.querySelectorAll(".srange button").forEach(b=>b.onclick=()=>{srange=+b.dataset.r;renderStats()})}
+  function bind(){box.querySelectorAll(".srange button[data-r]").forEach(b=>b.onclick=()=>{srange=+b.dataset.r;renderStats()});box.querySelectorAll(".sws button").forEach(b=>b.onclick=()=>{statsWs=b.dataset.w;renderStats()})}
 }
 /* ---------- settings menu ---------- */
 function setMenu(open){$("menu").hidden=!open;$("menubtn").setAttribute("aria-expanded",open)}
@@ -1541,7 +1561,7 @@ function render(){
   $("undo").disabled=!state.undo;
   $("refresh").disabled=!t.length&&!state.events.length&&!state.pomo.some(Boolean);
   $("clrcal").disabled=!state.events.length&&!t.some(k=>k.start!=null);
-  renderWs();
+  renderWs(); asgVis();
   renderDate();
   renderPomo();
   list.innerHTML="";
