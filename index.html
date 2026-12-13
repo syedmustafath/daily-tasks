@@ -445,17 +445,39 @@ const nextWorkday=k=>{let n=addDays(k,1);while(isWeekend(n))n=addDays(n,1);retur
 const dayLabel=k=>parseKey(k).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
 const emptyDay=()=>({tasks:[],events:[],pomo:Array(POMOS).fill(false)});
 const getDay=k=>state.days[k]||(state.days[k]=emptyDay());
-const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null,brands:[],game:null}; // brands: names you added beyond the starting list in brands.js
+const WS_COLORS=["#2563eb","#16a34a","#d97706","#dc2626","#9333ea","#0891b2","#db2777","#475569"], WS_MAX=12;
+const WS_DEFAULT=()=>[{id:"pro",name:"Professional",color:WS_COLORS[0],gcal:""},{id:"per",name:"Personal",color:WS_COLORS[1],gcal:""},{id:"prj",name:"Project",color:WS_COLORS[2],gcal:""}];
+const state={days:{},cur:keyOf(new Date()),ptimer:null,undo:null,brands:[],game:null,workspaces:WS_DEFAULT(),wsCur:"pro",ws:{}};
+// state.days/state.cur are always the ACTIVE workspace's days; other workspaces are parked in state.ws[id]={days,cur}. // brands: names you added beyond the starting list in brands.js
 Object.defineProperties(state,{ // current-day shortcuts (non-enumerable, so not serialized)
   tasks:{get(){return getDay(state.cur).tasks},set(v){getDay(state.cur).tasks=v}},
   events:{get(){return getDay(state.cur).events},set(v){getDay(state.cur).events=v}},
   pomo:{get(){return getDay(state.cur).pomo},set(v){getDay(state.cur).pomo=v}}
 });
 const snap=()=>({days:clone(state.days),cur:state.cur});
+const keepDays=all=>{const days={};for(const [k,v] of Object.entries(all)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)||v.base!=null) days[k]=v;return days};
 function serialize(){
-  const days={};
-  for(const [k,v] of Object.entries(state.days)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)||v.base!=null) days[k]=v;
-  return {v:5,days,cur:state.cur,ptimer:state.ptimer,undo:state.undo,brands:state.brands,game:state.game};
+  const ws={};
+  for(const w of state.workspaces){
+    const x=w.id===state.wsCur?{days:state.days,cur:state.cur}:(state.ws[w.id]||{days:{},cur:keyOf(new Date())});
+    ws[w.id]={days:keepDays(x.days),cur:x.cur};
+  }
+  return {v:6,workspaces:state.workspaces,wsCur:state.wsCur,ws,ptimer:state.ptimer,undo:state.undo,brands:state.brands,game:state.game};
+}
+const curWs=()=>state.workspaces.find(w=>w.id===state.wsCur)||state.workspaces[0];
+// Every workspace's days combined (tasks and pomodoros concatenated). Used by the global features: XP, streak, badges, brands, ledger.
+function mergedDays(){
+  const out={};
+  const add=days=>{for(const [k,v] of Object.entries(days)){const o=out[k]||(out[k]={tasks:[],events:[],pomo:[]});o.tasks=o.tasks.concat(v.tasks);o.events=o.events.concat(v.events);o.pomo=o.pomo.concat(v.pomo)}};
+  add(state.days); for(const id in state.ws)if(id!==state.wsCur)add(state.ws[id].days);
+  return out;
+}
+function switchWs(id){
+  if(id===state.wsCur||!state.workspaces.some(w=>w.id===id))return;
+  state.ws[state.wsCur]={days:state.days,cur:state.cur};
+  const t=state.ws[id]||{days:{},cur:keyOf(new Date())}; delete state.ws[id];
+  state.days=t.days; state.cur=t.cur; state.wsCur=id; state.undo=null;
+  backfillTs(); save(); render();
 }
 const pv=k=>k.p==null?9:k.p;
 // Put a task after the last task of equal-or-higher priority (used for new tasks / priority changes).
@@ -856,10 +878,10 @@ const weekStart=k=>addDays(k,-parseKey(k).getDay()); // weeks run Sunday to Satu
 // Streak: days with a finished task or pomodoro. Fri/Sat with nothing planned and today (not over yet) never break it,
 // and one missed day per week is forgiven (your rest day).
 function streakRun(){
-  const today=keyOf(new Date()), keys=Object.keys(state.days).sort(); if(!keys.length)return {cur:0,best:0,restUsed:false};
+  const today=keyOf(new Date()), all=mergedDays(), keys=Object.keys(all).sort(); if(!keys.length)return {cur:0,best:0,restUsed:false};
   let cur=0,best=0,restWeek=null;
   for(let k=keys[0];k<=today;k=addDays(k,1)){
-    const d=state.days[k], hit=d&&(d.tasks.some(t=>t.done)||d.pomo.some(Boolean));
+    const d=all[k], hit=d&&(d.tasks.some(t=>t.done)||d.pomo.some(Boolean));
     if(hit){cur++;if(cur>best)best=cur}
     else if(k===today||(isWeekend(k)&&!(d&&d.tasks.length)))continue;
     else if(cur>0&&restWeek!==weekStart(k))restWeek=weekStart(k);
@@ -869,7 +891,7 @@ function streakRun(){
 }
 function brandCounts(){
   const seen=new Map(),last={};
-  for(const [day,d] of Object.entries(state.days))d.tasks.forEach(t=>{if(t.done&&t.b){seen.set(t.id,t.b);if(!last[t.b]||day>last[t.b])last[t.b]=day}});
+  for(const [day,d] of Object.entries(mergedDays()))d.tasks.forEach(t=>{if(t.done&&t.b){seen.set(t.id,t.b);if(!last[t.b]||day>last[t.b])last[t.b]=day}});
   const c={}; seen.forEach(b=>{c[b]=(c[b]||0)+1}); return {c,last};
 }
 let gToastT=null;
@@ -879,7 +901,7 @@ function gameUpdate(silent){
   const first=!state.game; if(first)state.game={tasks:{},pomo:{},perfect:{},badges:{}};
   const g=state.game, quiet=silent||first, before=gameXp(g), lvBefore=lvlOf(before), today=keyOf(new Date());
   let perfectNow=false;
-  for(const [day,d] of Object.entries(state.days)){
+  for(const [day,d] of Object.entries(mergedDays())){
     d.tasks.forEach(k=>{if(k.done&&!g.tasks[k.id])g.tasks[k.id]={x:taskXp(k),c:(k.c||0)>0?1:0}});
     const n=d.pomo.filter(Boolean).length; if(n>(g.pomo[day]||0))g.pomo[day]=n;
     if(day<=today&&d.tasks.length>=3&&d.tasks.every(t=>t.done)&&!g.perfect[day]){g.perfect[day]=1;if(day===state.cur)perfectNow=true}
@@ -940,7 +962,7 @@ const ledOn=()=>SB_ON&&sess&&sess.profile&&sess.profile.approved;
 const ledSave=()=>{try{localStorage.setItem(LKEY(),JSON.stringify(led))}catch(e){}};
 function ledIndex(){
   const idx={},pom={};
-  for(const [day,d] of Object.entries(state.days)){
+  for(const [day,d] of Object.entries(mergedDays())){
     d.tasks.forEach(k=>{idx[k.id]={day,text:k.text,done:!!k.done,p:k.p==null?null:k.p,b:k.b||null,start:k.start==null?null:k.start,dur:k.dur,rep:!!k.rep,c:k.c||0,ts:k.ts||null,dt:k.dt||null,ta:!!k.ta}});
     const n=d.pomo.filter(Boolean).length; if(n)pom[day]=n;
   }
@@ -1716,6 +1738,15 @@ function normT(a,TOTAL=LEN){return a.slice(0,MAX).map(k=>{
 })}
 function normE(a,TOTAL=LEN){return (a||[]).map(k=>{const s=clampStart(k.start,TOTAL)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60))}})}
 const normP=a=>Array.from({length:POMOS},(_,i)=>Array.isArray(a)&&!!a[i]);
+function normWs(a){
+  const seen=new Set(), out=[];
+  for(const w of a){
+    if(!w||typeof w.id!=="string"||!w.id||seen.has(w.id)||out.length>=WS_MAX)continue; seen.add(w.id);
+    const name=String(w.name||"").trim().slice(0,24)||"Workspace";
+    out.push({id:w.id,name,color:/^#[0-9a-f]{6}$/i.test(w.color||"")?w.color:WS_COLORS[0],gcal:typeof w.gcal==="string"?w.gcal:""});
+  }
+  return out.length?out:WS_DEFAULT();
+}
 const validKey=k=>typeof k==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(k);
 function normDays(o){
   const out={};
@@ -1729,8 +1760,14 @@ function normDays(o){
 function load(raw){
   try{
     const s=JSON.parse(raw); if(!s)return;
-    let days,cur,undo=null;
-    if(s.days&&typeof s.days==="object"){
+    let days,cur,undo=null,W=null;
+    if(s.v>=6&&Array.isArray(s.workspaces)&&s.ws&&typeof s.ws==="object"){
+      const list=normWs(s.workspaces), data={};
+      list.forEach(w=>{const x=s.ws[w.id]||{};data[w.id]={days:normDays(x.days),cur:validKey(x.cur)?x.cur:keyOf(new Date())}});
+      const cu=list.some(w=>w.id===s.wsCur)?s.wsCur:list[0].id;
+      days=data[cu].days; cur=data[cu].cur; W={list,cu,data};
+      if(s.undo&&s.undo.days)undo={days:normDays(s.undo.days),cur:validKey(s.undo.cur)?s.undo.cur:cur};
+    }else if(s.days&&typeof s.days==="object"){
       days=normDays(s.days); cur=validKey(s.cur)?s.cur:keyOf(new Date());
       if(s.undo&&s.undo.days)undo={days:normDays(s.undo.days),cur:validKey(s.undo.cur)?s.undo.cur:cur};
     }else if(Array.isArray(s.tasks)){ // older single-day save: becomes today
@@ -1741,6 +1778,8 @@ function load(raw){
       const srt=o=>Object.values(o).forEach(d=>{d.tasks=d.tasks.map((k,i)=>({k,i})).sort((a,b)=>pv(a.k)-pv(b.k)||a.i-b.i).map(o=>o.k)});
       srt(days); if(undo)srt(undo.days);
     }
+    if(W){state.workspaces=W.list; state.wsCur=W.cu; state.ws={}; W.list.forEach(w=>{if(w.id!==W.cu)state.ws[w.id]=W.data[w.id]})}
+    else{state.workspaces=WS_DEFAULT(); state.wsCur="pro"; state.ws={}}
     state.days=days; state.cur=cur; state.undo=undo; state.game=normGame(s.game); state.brands=Array.isArray(s.brands)?[...new Set(s.brands.map(normBrand).filter(Boolean))].slice(0,1000):[]; fillBrandList(); if(backfillTs())setTimeout(save,0);
     state.ptimer=s.ptimer&&s.ptimer.paused&&Number.isFinite(s.ptimer.left)?{paused:true,left:Math.max(0,Math.min(POMO_MS,s.ptimer.left))}:(s.ptimer&&Number.isFinite(s.ptimer.end)?{end:s.ptimer.end}:null);
   }catch(e){}
