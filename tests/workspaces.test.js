@@ -213,6 +213,20 @@ test("per-day task limit stepper", async () => {
   assert.deepStrictEqual(errors, []); await close();
 });
 
+test("event colors and duplicate", async () => {
+  const { page, errors, close } = await open(v5);
+  await page.evaluate(() => { state.events.push({ id: "e1", title: "Lunch", start: 60, dur: 30 }); save(); render(); });
+  await page.click(".blk.e");
+  await page.click('#ecw button[data-k="teal"]'); await page.click("#esave");
+  assert.strictEqual(await page.$eval(".blk.e", b => b.dataset.c), "teal");
+  await page.click(".blk.e"); await page.click("#edup");
+  const ev = await page.evaluate(() => state.events.map(e => [e.title, e.start, e.c]));
+  assert.deepStrictEqual(ev, [["Lunch", 60, "teal"], ["Lunch", 90, "teal"]]);
+  await page.click(".blk.e"); await page.click('#ecw button[data-k=""]'); await page.click("#esave");
+  assert.strictEqual(await page.evaluate(() => state.events[0].c), undefined);
+  assert.deepStrictEqual(errors, []); await close();
+});
+
 (async () => {
   const only = process.argv[2];
   browser = await chromium.launch();

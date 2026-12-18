@@ -264,6 +264,11 @@ select.pri[data-p="3"]{color:var(--p3f);background:var(--p3b)}
 .blk{position:absolute;border-radius:6px;padding:0 4px;display:flex;align-items:center;gap:4px;font-size:13px;overflow:hidden;cursor:pointer;border-left:4px solid;line-height:1.15}
 .blk.t{background:var(--accbg);border-color:var(--acc)}
 .blk.e{background:var(--evbg);border-color:var(--ev)}
+.blk.e[data-c]{background:color-mix(in srgb,var(--cc) 18%,var(--card));border-color:var(--cc)}
+[data-c=red]{--cc:#dc2626}[data-c=pink]{--cc:#db2777}[data-c=purple]{--cc:#7c3aed}[data-c=blue]{--cc:#2563eb}[data-c=teal]{--cc:#0d9488}[data-c=green]{--cc:#16a34a}[data-c=slate]{--cc:#64748b}
+.csw{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.csw button{width:28px;height:28px;padding:0;border-radius:50%;background:var(--cc,var(--ev));border:2px solid transparent;box-shadow:inset 0 0 0 2px var(--card)}
+.csw button.on{border-color:var(--ink)}
 .blk.p0{background:var(--pb0);border-color:var(--pe0)}.blk.p1{background:var(--pb1);border-color:var(--pe1)}
 .blk.p2{background:var(--pb2);border-color:var(--pe2)}.blk.p3{background:var(--pb3);border-color:var(--pe3)}
 .blk.p9{background:var(--pb9);border-color:var(--pe9)}
@@ -459,7 +464,8 @@ const win=k=>{const d=state.days[k]||{};return {base:Number.isInteger(d.base)?d.
 const capOf=k=>{const c=(state.days[k]||{}).cap;return Number.isInteger(c)&&c>=1&&c<=CAPMAX?c:MAX};
 const CAP=()=>capOf(state.cur);
 const W=()=>win(state.cur);
-const POMOS=8;
+const POMOS=8, ECOLORS=["red","pink","purple","blue","teal","green","slate"]; // event card colors; no color = the default amber
+const COLOR_NAME={red:"Red",pink:"Pink",purple:"Purple",blue:"Blue",teal:"Teal",green:"Green",slate:"Slate"};
 const $=id=>document.getElementById(id);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const clone=a=>JSON.parse(JSON.stringify(a));
@@ -1168,7 +1174,7 @@ function renderCal(){
   layout(items);
   items.forEach(o=>{
     const k=o.it, e=o.kind==="event";
-    const b=document.createElement("div"); b.className="blk "+(e?"e":"t p"+pv(k))+(k.done?" done":"");
+    const b=document.createElement("div"); b.className="blk "+(e?"e":"t p"+pv(k))+(k.done?" done":""); if(e&&ECOLORS.includes(k.c))b.dataset.c=k.c;
     const w=100/o.lanes;
     b.style.top=(k.start*PPM+1)+"px"; b.style.height=(k.dur*PPM-2)+"px";
     b.style.left=(o.lane*w)+"%"; b.style.width="calc("+w+"% - 2px)";
@@ -1706,15 +1712,21 @@ function openEditor(k,kind,isNew){
     <h3 class="dh"><span><span class="tag ${e?"e":"t"}">${e?"Event":"Task"}</span>${isNew?" New event":""}</span>${e?"":'<span class="dacts"><button type="button" id="erep" class="dchk"></button><button type="button" id="edone" class="dchk"></button></span>'}</h3>
     <label>${e?"Title":"Task name"}</label><input type="text" id="etitle" maxlength="${e?80:200}" placeholder="${e?"e.g. Team meeting, Lunch":"What needs doing?"}">
     ${e?"":'<label>Brand / partner</label><input type="text" id="ebrand" list="brandlist" maxlength="80" placeholder="# Type or choose a brand" autocomplete="off"><div class="bhint" id="ebhint"></div>'}
+    ${e?'<label>Color</label><div class="csw" id="ecw" role="group" aria-label="Event color"></div>':""}
     <div class="r"><div><label>Start</label><select id="est">${startOpts}</select></div>
     <div><label>Duration</label><select id="edu"></select></div></div>
     ${e?"":timelineHTML(k)}
     <div class="row">
       ${!e&&k.start!=null?`<button id="eun">Unschedule</button>`:""}
-      ${e&&!isNew?`<button id="edel" class="warn">Delete</button>`:""}
+      ${e&&!isNew?`<button id="edup">⧉ Duplicate</button><button id="edel" class="warn">Delete</button>`:""}
     </div>
     <div class="row"><button id="ecan">Cancel</button><button id="esave" class="primary">Save</button></div>`;
   const st=$("est"), du=$("edu"); let applyFlags=()=>{};
+  let cc=e&&ECOLORS.includes(k.c)?k.c:"";
+  if(e){
+    const cw=$("ecw"), paintC=()=>{cw.innerHTML=[""].concat(ECOLORS).map(c=>`<button type="button" ${c?`data-c="${c}"`:""} data-k="${c}" class="${c===cc?"on":""}" title="${c?COLOR_NAME[c]:"Amber (default)"}" aria-label="${c?COLOR_NAME[c]:"Amber"}" aria-pressed="${c===cc}"></button>`).join("")};
+    paintC(); cw.onclick=ev=>{const b=ev.target.closest("button");if(b){cc=b.dataset.k;paintC()}};
+  }
   st.value=k.start==null?"":String(k.start);
   function fillDur(sel){
     const max=TOTAL-(st.value===""?0:+st.value); let h="";
@@ -1741,13 +1753,18 @@ function openEditor(k,kind,isNew){
     applyFlags=()=>{if(pDone!==!!k.done)setDone(k,pDone); k.rep=pRep};
     const u=$("eun"); if(u)u.onclick=()=>{k.start=null;save();render();closeEditor()};
   }else{
+    const du2=$("edup"); if(du2)du2.onclick=()=>{ // copy goes right after the original (or the last slot that fits)
+      const dur=+du.value, s0=st.value===""?k.start:+st.value, ns=Math.max(0,Math.min(W().len-dur,s0+dur));
+      state.undo=snap(); state.events.push({id:uid(),title:($("etitle").value.trim()||k.title),start:ns,dur,...(cc?{c:cc}:{})});
+      msg('Duplicated "'+k.title+'" at '+fmt(ns)+". Undo reverses it."); save();render();closeEditor();
+    };
     const dl=$("edel"); if(dl)dl.onclick=()=>{state.events=state.events.filter(z=>z.id!==k.id);save();render();closeEditor()};
   }
   $("ecan").onclick=closeEditor;
   $("esave").onclick=()=>{
     if(e){
       const t=$("etitle").value.trim(); if(!t){$("etitle").focus();return}
-      k.title=t;
+      k.title=t; if(cc)k.c=cc; else delete k.c;
       if(isNew)state.events.push(k);
     }else{
       const t=$("etitle").value.trim(); if(!t){$("etitle").focus();return}
@@ -1862,7 +1879,7 @@ function normT(a,TOTAL=LEN){return a.slice(0,CAPMAX).map(k=>{
   const d=Math.max(15,Math.min(TOTAL-(s||0),Number(k.dur)||DEF));
   return {id:k.id||uid(),text:String(k.text||""),done:!!k.done,start:s,dur:d,p:Number.isInteger(k.p)&&k.p>=0&&k.p<=3?k.p:null,c:Number.isInteger(k.c)&&k.c>0?k.c:0,rep:!!k.rep,ts:Number.isFinite(k.ts)?k.ts:null,dt:Number.isFinite(k.dt)?k.dt:null,ta:!!k.ta,b:normBrand(k.b)||null};
 })}
-function normE(a,TOTAL=LEN){return (a||[]).map(k=>{const s=clampStart(k.start,TOTAL)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60))}})}
+function normE(a,TOTAL=LEN){return (a||[]).map(k=>{const s=clampStart(k.start,TOTAL)||0;return {id:k.id||uid(),title:String(k.title||"Event"),start:s,dur:Math.max(15,Math.min(TOTAL-s,Number(k.dur)||60)),...(ECOLORS.includes(k.c)?{c:k.c}:{})}})}
 const normP=a=>Array.from({length:POMOS},(_,i)=>Array.isArray(a)&&!!a[i]);
 function normWs(a){
   const seen=new Set(), out=[];
