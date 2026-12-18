@@ -194,6 +194,25 @@ test("UI smoke: tasks stay per workspace, timer survives a switch, Complete toda
   assert.deepStrictEqual(errors, []); await close();
 });
 
+test("per-day task limit stepper", async () => {
+  const { page, errors, close } = await open(v5);
+  assert.strictEqual(await page.textContent("#cap"), "15");
+  await page.click("#capm"); await page.click("#capm");
+  assert.strictEqual(await page.textContent("#cap"), "13");
+  await page.click("#capp"); await page.click("#capp"); await page.click("#capp");
+  assert.strictEqual(await page.textContent("#cap"), "16");
+  await page.evaluate(() => { for (let i = 0; i < 15; i++) state.tasks.push(normT([{ id: "t" + i, text: "T" + i }])[0]); save(); render(); });
+  assert.strictEqual(await page.evaluate(() => state.tasks.length), 16);
+  assert.ok(await page.isDisabled("#t")); assert.ok(await page.isDisabled("#capm"));
+  await page.click("#capp"); assert.ok(!(await page.isDisabled("#t")));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("today15.v4")));
+  assert.strictEqual(saved.ws.pro.days[D].cap, 17);
+  await page.reload(); await page.waitForFunction(() => typeof state !== "undefined");
+  await page.evaluate(d => { state.cur = d; render(); }, D);
+  assert.strictEqual(await page.textContent("#cap"), "17");
+  assert.deepStrictEqual(errors, []); await close();
+});
+
 (async () => {
   const only = process.argv[2];
   browser = await chromium.launch();

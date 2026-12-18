@@ -41,6 +41,8 @@ h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .date{color:var(--mute);font-size:14px}
 .count{font-size:32px;font-weight:700;color:var(--acc);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .count small{font-size:15px;color:var(--mute);font-weight:500}
+.count .cap{font:inherit;font-size:16px;line-height:1;width:22px;height:22px;padding:0;margin:0 4px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);vertical-align:middle;cursor:pointer}
+.count .cap:disabled{opacity:.35;cursor:default}
 .wspills{display:flex;align-items:center;gap:6px;margin:0 0 12px;overflow-x:auto;scrollbar-width:none;padding:2px 1px}
 .wspills::-webkit-scrollbar{display:none}
 .wsp{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;max-width:170px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-weight:600;font-size:14px;white-space:nowrap;cursor:pointer}
@@ -147,6 +149,14 @@ body.hasasg .cols{grid-template-columns:minmax(0,1fr) minmax(0,400px) minmax(0,1
   .tabs button{flex:1;padding:10px 8px;font-weight:600;border-radius:999px;background:var(--card);color:var(--mute)}
   .tabs button.on,.tabs button.on:hover:not(:disabled){background:var(--acc);border-color:var(--acc);color:var(--onacc)}
   .tabs small{font-weight:500;opacity:.8;margin-left:4px}
+  /* keep the Schedule header (Print / Hours / Clear / + Event) pinned under the tabs while the day scrolls;
+     sticky needs the card not to clip, so overflow is released and the corners are rounded by the children */
+  .cols .cal{overflow:visible}
+  .cols .cal .calhead{position:sticky;top:var(--tabh,57px);z-index:15;background:var(--card);border-bottom:1px solid var(--line);border-radius:15px 15px 0 0;padding:6px 6px;gap:4px}
+  .cols .cal .calhead h2{font-size:11px}
+  .cols .cal .calbtns{gap:4px}
+  .cols .cal .calbtns button{padding:7px 8px;font-size:13px;white-space:nowrap}
+  .cols .cal .calfoot{border-radius:0 0 15px 15px}
   body.hasasg .cols{grid-template-columns:minmax(0,1fr)}
   .cols[data-tab=tasks] .cal,.cols[data-tab=tasks] .asg{display:none!important}
   .cols[data-tab=cal] section,.cols[data-tab=cal] .asg{display:none!important}
@@ -388,7 +398,7 @@ body.locked .wrap{display:none}
           <div class="mi mth"><span>Theme</span><div class="themes" role="group" aria-label="Theme"><button data-t="light" title="Light" aria-label="Light theme"></button><button data-t="dark" title="Dark" aria-label="Dark theme"></button><button data-t="mono" title="Mono" aria-label="Mono theme"></button></div></div>
           <button class="mi warn" id="outbtn" hidden>Sign out</button>
         </div></div>
-      <div class="count"><span id="n">0</span><small> / 15</small></div>
+      <div class="count"><button id="capm" class="cap" aria-label="Fewer tasks today" title="Fewer tasks today">−</button><span id="n">0</span><small> / <span id="cap">15</span></small><button id="capp" class="cap" aria-label="More tasks today" title="More tasks today">+</button></div>
     </div>
   </header>
   <nav id="ws" class="wspills" role="tablist" aria-label="Workspaces"></nav>
@@ -442,9 +452,12 @@ body.locked .wrap{display:none}
 <script src="config.js"></script>
 <script src="brands.js"></script>
 <script>
-let KEY="today15.v4"; const MAX=15, PPM=2, BASE=660, LEN=420, DEF=15; // default window 11:00 + 420 min; 2px per minute
+let KEY="today15.v4"; const MAX=15, CAPMAX=30, PPM=2, BASE=660, LEN=420, DEF=15; // default window 11:00 + 420 min; 2px per minute
 // Each day can override its window: day.base (minutes after midnight) and day.len. Item starts are minutes after that day's base.
 const win=k=>{const d=state.days[k]||{};return {base:Number.isInteger(d.base)?d.base:BASE,len:Number.isInteger(d.len)?d.len:LEN}};
+// Each day can also override its task limit: day.cap (1..CAPMAX); absent means the default MAX.
+const capOf=k=>{const c=(state.days[k]||{}).cap;return Number.isInteger(c)&&c>=1&&c<=CAPMAX?c:MAX};
+const CAP=()=>capOf(state.cur);
 const W=()=>win(state.cur);
 const POMOS=8;
 const $=id=>document.getElementById(id);
@@ -473,7 +486,7 @@ Object.defineProperties(state,{ // current-day shortcuts (non-enumerable, so not
   pomo:{get(){return getDay(state.cur).pomo},set(v){getDay(state.cur).pomo=v}}
 });
 const snap=()=>({days:clone(state.days),cur:state.cur});
-const keepDays=all=>{const days={};for(const [k,v] of Object.entries(all)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)||v.base!=null) days[k]=v;return days};
+const keepDays=all=>{const days={};for(const [k,v] of Object.entries(all)) if(v.tasks.length||v.events.length||v.pomo.some(Boolean)||v.base!=null||v.cap!=null) days[k]=v;return days};
 function serialize(){
   const ws={};
   for(const w of state.workspaces){
@@ -1286,7 +1299,7 @@ function completeDay(){
   const unf=d.tasks.filter(k=>!k.done);
   const sched=unf.filter(k=>k.start!=null).sort((a,b)=>a.start-b.start);
   const loose=unf.filter(k=>k.start==null);
-  const room=Math.max(0,MAX-nd.tasks.length);
+  const room=Math.max(0,capOf(nk)-nd.tasks.length);
   const mv=[...sched,...loose].slice(0,room), left=unf.length-mv.length;
   // tasks marked "done and repeat tomorrow" come back as fresh copies after the carried ones
   const reps=d.tasks.filter(k=>k.done&&k.rep).slice(0,Math.max(0,room-mv.length));
@@ -1321,7 +1334,7 @@ function completeDay(){
   const from=state.cur; state.cur=nk;
   let m=mv.length?mv.length+" unfinished task"+(mv.length>1?"s":"")+" moved to "+dayLabel(nk)+(placed?" ("+placed+" on the calendar, first thing)":"")+".":"Day complete. Nothing to carry over.";
   if(reps.length)m+=" "+reps.length+" repeating task"+(reps.length>1?"s":"")+" added to "+dayLabel(nk)+".";
-  if(left>0)m+=" "+left+" couldn't move because "+dayLabel(nk)+" is full (15 max) and stayed on "+dayLabel(from)+".";
+  if(left>0)m+=" "+left+" couldn't move because "+dayLabel(nk)+" is full ("+capOf(nk)+" max) and stayed on "+dayLabel(from)+".";
   if(repLeft>0)m+=" "+repLeft+" repeating task"+(repLeft>1?"s":"")+" couldn't be added (day full).";
   m+=" Undo reverses it.";
   tab="tasks"; save(); render(); msg(m); window.scrollTo({top:0,behavior:"smooth"});
@@ -1519,7 +1532,7 @@ function renderStats(){
   const labs=S.days.length<=7?`<div class="clab">${S.days.map(d=>`<span>${parseKey(d.k).toLocaleDateString(undefined,{weekday:"short"}).slice(0,3)}</span>`).join("")}</div>`
     :`<div class="clab sp"><span>${dayLabel(S.days[0].k)}</span><span>${dayLabel(S.days[S.days.length-1].k)}</span></div>`;
   h+='<div class="sgroups">'+
-   `<div class="spanel"><h2>Tasks per day</h2><div class="chart">${S.days.map(d=>col({...d,pomo:0},15,"done",d.done+" of "+d.total+" done")).join("")}</div>${labs}<div class="legend"><span><i style="background:var(--acc)"></i>done</span><span><i style="background:var(--track)"></i>planned</span></div></div>`+
+   `<div class="spanel"><h2>Tasks per day</h2><div class="chart">${S.days.map(d=>col({...d,pomo:0},Math.max(MAX,...S.days.map(x=>x.total)),"done",d.done+" of "+d.total+" done")).join("")}</div>${labs}<div class="legend"><span><i style="background:var(--acc)"></i>done</span><span><i style="background:var(--track)"></i>planned</span></div></div>`+
    `<div class="spanel"><h2>Pomodoros per day</h2><div class="chart">${S.days.map(d=>col(d,8,"pomo",d.pomo+" pomodoros")).join("")}</div>${labs}<div class="legend"><span><i style="background:var(--acc)"></i>completed (max 8)</span></div></div>`+
    `<div class="spanel"><h2>By priority</h2>${S.byP.map(r=>`<div class="prow"><div class="pl">${r.p==null?"No priority":"P"+r.p}</div><div class="pt"><i style="width:${r.total?r.done/r.total*100:0}%"></i></div><div class="pv">${r.done}/${r.total} · ${pct(r.done,r.total)}</div></div>`).join("")}</div>`+
    `<div class="spanel"><h2>By brand</h2>${S.byB.length?S.byB.slice(0,15).map(r=>`<div class="prow br"><div class="pl" title="${esc(r.b)}">#${esc(r.b)}</div><div class="pt"><i style="width:${r.total?r.done/r.total*100:0}%"></i></div><div class="pv">${r.done}/${r.total} done</div></div>`).join("")+(S.byB.length>15?`<div class="snote">+ ${S.byB.length-15} more brands</div>`:"")+(S.untagged?`<div class="snote">${S.untagged} task${S.untagged>1?"s":""} without a brand</div>`:""):'<div class="snote">Tag tasks with a brand or partner to see your work broken down here.</div>'}</div>`+
@@ -1554,10 +1567,12 @@ function render(){
   const t=state.tasks, list=$("list");
   renderGame();
   $("n").textContent=t.length;
-  $("bar").style.width=(t.length/MAX*100)+"%";
-  const full=t.length>=MAX;
+  const cap=CAP();
+  $("cap").textContent=cap; $("capm").disabled=cap<=Math.max(1,t.length); $("capp").disabled=cap>=CAPMAX;
+  $("bar").style.width=Math.min(100,t.length/cap*100)+"%";
+  const full=t.length>=cap;
   $("t").disabled=full; $("add").disabled=full;
-  $("t").placeholder=full?"List full — 15 tasks max":"Add a task";
+  $("t").placeholder=full?"List full — "+cap+" tasks max":"Add a task";
   $("undo").disabled=!state.undo;
   $("refresh").disabled=!t.length&&!state.events.length&&!state.pomo.some(Boolean);
   $("clrcal").disabled=!state.events.length&&!t.some(k=>k.start!=null);
@@ -1565,8 +1580,8 @@ function render(){
   renderDate();
   renderPomo();
   list.innerHTML="";
-  const open=t.filter(k=>k.start==null); // scheduled tasks live on the calendar, but still count toward the 15
-  if(!t.length) list.innerHTML='<div class="empty">No tasks yet. Pick today\'s 15.</div>';
+  const open=t.filter(k=>k.start==null); // scheduled tasks live on the calendar, but still count toward the day's limit
+  if(!t.length) list.innerHTML='<div class="empty">No tasks yet. Pick today\'s '+cap+'.</div>';
   else if(!open.length) list.innerHTML='<div class="empty">Everything is scheduled on the calendar.</div>';
   open.forEach(k=>list.append(card(k)));
   renderCal();
@@ -1752,7 +1767,7 @@ $("addev").onclick=()=>openEditor({id:uid(),title:"",start:120,dur:60},"event",t
 $("f").onsubmit=e=>{
   e.preventDefault();
   const v=$("t").value.trim();
-  if(!v||state.tasks.length>=MAX)return;
+  if(!v||state.tasks.length>=CAP())return;
   {const nt={id:uid(),text:v,done:false,start:null,dur:DEF,p:null,ts:Date.now(),dt:null,b:null};state.tasks.push(nt);placeByPriority(state.tasks,nt)}
   $("t").value=""; msg(""); save(); render(); $("t").focus();
 };
@@ -1774,6 +1789,13 @@ $("undo").onclick=()=>{
   msg("Restored."); save(); render();
 };
 $("complete").onclick=completeDay;
+function setCap(n){
+  const d=getDay(state.cur); n=Math.max(1,Math.min(CAPMAX,n));
+  if(n<d.tasks.length)return;
+  state.undo=snap(); if(n===MAX)delete d.cap; else d.cap=n;
+  msg("Task limit for "+dayLabel(state.cur)+": "+n+(n===MAX?" (default)":"")+"."); save(); render();
+}
+$("capm").onclick=()=>setCap(CAP()-1); $("capp").onclick=()=>setCap(CAP()+1);
 $("prt").onclick=()=>window.print();
 /* ---------- custom calendar hours for the current day ---------- */
 function openHours(){
@@ -1806,6 +1828,9 @@ function openHours(){
   $("modal").classList.add("open");
 }
 $("hrs").onclick=openHours;
+// the tab bar's height (it wraps on narrow screens) tells the sticky Schedule header where to pin
+const setTabH=()=>document.documentElement.style.setProperty("--tabh",($("tabT").parentElement.offsetHeight||57)+"px");
+setTabH(); addEventListener("resize",setTabH);
 // Fill the print-only list of tasks that aren't on the calendar yet
 function fillPrint(){
   const rest=state.tasks.filter(k=>k.start==null);
@@ -1831,7 +1856,7 @@ setTheme(document.documentElement.dataset.theme,false);
 
 /* ---------- load ---------- */
 const clampStart=(n,TOTAL)=>Number.isFinite(n)?Math.max(0,Math.min(TOTAL-15,Math.round(n/15)*15)):null;
-function normT(a,TOTAL=LEN){return a.slice(0,MAX).map(k=>{
+function normT(a,TOTAL=LEN){return a.slice(0,CAPMAX).map(k=>{
   let s=Number.isFinite(k.start)?k.start:(Number.isInteger(k.slot)?k.slot*30:null); // v1/v2 migration
   s=s==null?null:clampStart(s,TOTAL);
   const d=Math.max(15,Math.min(TOTAL-(s||0),Number(k.dur)||DEF));
@@ -1854,6 +1879,7 @@ function normDays(o){
   for(const [k,v] of Object.entries(o||{})) if(validKey(k)&&v) {
     const o={tasks:[],events:[],pomo:normP(v.pomo)}, ok=Number.isInteger(v.base)&&Number.isInteger(v.len)&&v.base>=0&&v.len>=60&&v.base+v.len<=1440&&v.base%15===0&&v.len%15===0&&!(v.base===BASE&&v.len===LEN);
     if(ok){o.base=v.base;o.len=v.len}
+    if(Number.isInteger(v.cap)&&v.cap>=1&&v.cap<=CAPMAX&&v.cap!==MAX)o.cap=v.cap;
     o.tasks=normT(v.tasks||[],o.len||LEN); o.events=normE(v.events,o.len||LEN); out[k]=o;
   }
   return out;
