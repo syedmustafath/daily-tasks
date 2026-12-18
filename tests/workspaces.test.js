@@ -227,6 +227,24 @@ test("event colors and duplicate", async () => {
   assert.deepStrictEqual(errors, []); await close();
 });
 
+test("end time and duration stay in sync", async () => {
+  const { page, errors, close } = await open(v5);
+  await page.evaluate(() => { state.events.push({ id: "e1", title: "Mtg", start: 60, dur: 60 }); save(); render(); });
+  await page.click(".blk.e");
+  await page.selectOption("#een", "165"); // custom end: 1h45
+  assert.strictEqual(await page.inputValue("#edu"), "105");
+  await page.selectOption("#est", "90"); // start moves, duration kept
+  assert.strictEqual(await page.inputValue("#een"), "195");
+  await page.selectOption("#edu", "30");
+  assert.strictEqual(await page.inputValue("#een"), "120");
+  await page.click("#esave");
+  assert.deepStrictEqual(await page.evaluate(() => [state.events[0].start, state.events[0].dur]), [90, 30]);
+  await page.fill("#t", "Quick"); await page.click("#add");
+  await page.click(".task"); assert.strictEqual(await page.inputValue("#edu"), "15"); assert.ok(await page.isDisabled("#een"));
+  await page.selectOption("#est", "0"); assert.strictEqual(await page.inputValue("#een"), "15");
+  assert.deepStrictEqual(errors, []); await close();
+});
+
 (async () => {
   const only = process.argv[2];
   browser = await chromium.launch();

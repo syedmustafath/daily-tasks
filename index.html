@@ -1714,6 +1714,7 @@ function openEditor(k,kind,isNew){
     ${e?"":'<label>Brand / partner</label><input type="text" id="ebrand" list="brandlist" maxlength="80" placeholder="# Type or choose a brand" autocomplete="off"><div class="bhint" id="ebhint"></div>'}
     ${e?'<label>Color</label><div class="csw" id="ecw" role="group" aria-label="Event color"></div>':""}
     <div class="r"><div><label>Start</label><select id="est">${startOpts}</select></div>
+    <div><label>End</label><select id="een"></select></div>
     <div><label>Duration</label><select id="edu"></select></div></div>
     ${e?"":timelineHTML(k)}
     <div class="row">
@@ -1728,12 +1729,22 @@ function openEditor(k,kind,isNew){
     paintC(); cw.onclick=ev=>{const b=ev.target.closest("button");if(b){cc=b.dataset.k;paintC()}};
   }
   st.value=k.start==null?"":String(k.start);
+  // Duration and End are two views of the same thing: end = start + duration. Editing either updates the other.
+  const en=$("een"), durTxt=d=>d>=60?Math.floor(d/60)+"h"+(d%60?" "+(d%60)+"m":""):d+" min";
   function fillDur(sel){
-    const max=TOTAL-(st.value===""?0:+st.value); let h="";
-    [15,30,45,60,75,90,120,150,180].filter(d=>d<=max).forEach(d=>h+=`<option value="${d}">${d>=60?(d/60)+"h"+(d%60?" "+(d%60)+"m":""):d+" min"}</option>`);
-    du.innerHTML=h; du.value=String(Math.min(sel,max)); if(!du.value)du.value=du.options[du.options.length-1].value;
+    const max=TOTAL-(st.value===""?0:+st.value);
+    const opts=[...new Set([15,30,45,60,75,90,120,150,180,sel])].filter(d=>d<=max&&d>=15).sort((a,b)=>a-b);
+    du.innerHTML=opts.map(d=>`<option value="${d}">${durTxt(d)}</option>`).join(""); du.value=String(Math.min(sel,max)); if(!du.value)du.value=du.options[du.options.length-1].value;
+    fillEnd();
   }
-  fillDur(k.dur||DEF); st.onchange=()=>fillDur(+du.value);
+  function fillEnd(){
+    if(st.value===""){en.innerHTML='<option value="">—</option>'; en.disabled=true; return}
+    en.disabled=false; const a=+st.value; let h="";
+    for(let m=a+15;m<=TOTAL;m+=15)h+=`<option value="${m}">${fmt(m)}</option>`;
+    en.innerHTML=h; en.value=String(a+ +du.value);
+  }
+  fillDur(k.dur||DEF); st.onchange=()=>fillDur(+du.value); du.onchange=fillEnd;
+  en.onchange=()=>fillDur(+en.value-+st.value);
   $("etitle").value=e?(k.title||""):k.text;
   if(!e){
     const eb=$("ebrand"), hint=()=>{const r=resolveBrand(eb.value);$("ebhint").textContent=r.isNew?"New brand: it will be added to your list.":""};
